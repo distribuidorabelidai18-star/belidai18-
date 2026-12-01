@@ -538,7 +538,7 @@ body[data-rol="vendedor"] #cxcActions{display:none!important}
       <button type="button" data-tab="facturas" aria-pressed="true">Notas</button>
       <button type="button" data-tab="clientes" aria-pressed="false">Por cliente</button>
     </div>
-    <input id="q" type="search" placeholder="Buscar cliente, RIF o número" aria-label="Buscar">
+    <input id="q" type="search" placeholder="Buscar cliente, RIF o número" aria-label="Buscar" autocomplete="off">
     <select id="fVend" aria-label="Vendedor"><option value="">Todos los vendedores</option></select>
     <select id="fEstado" aria-label="Estado">
       <option value="abiertas">Con saldo</option>
@@ -1077,8 +1077,9 @@ function num(v){let s=String(v??"").trim().replace(/[^\d.,-]/g,"");if(!s)return 
   return parseFloat(s);}
 const hoy=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const fFecha=s=>{if(!s)return"";const[y,m,d]=String(s).split("-");return d&&m?`${d}/${m}/${y}`:s};
+const busqTxt=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9ñ]+/g," ").trim();
 const normRif=s=>String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
-const kName=s=>(s||"Sin nombre").trim().toLowerCase().replace(/\s+/g," ");
+const kName=s=>String(s||"Sin nombre").trim().toLowerCase().replace(/\s+/g," ");
 let _nr=null;function nameRif(){if(_nr)return _nr;_nr={};for(const f of facturas){const r=normRif(f.rif);if(r)_nr[kName(f.cliente)]??=r;}return _nr;}
 function ck(f){const r=normRif(f.rif)||nameRif()[kName(f.cliente)];return r?"r:"+r:"n:"+kName(f.cliente);}
 const fmtRif=r=>{r=normRif(r);return /^[VEJGP]\d+$/.test(r)?r[0]+"-"+r.slice(1):r;};
@@ -1112,21 +1113,22 @@ function render(){
   $("#sViejo").textContent=priv(viejas.reduce((s,r)=>s+r.saldo,0));
   $("#sViejoSub").textContent=viejas.length?`${viejas.length} nota${viejas.length>1?"s":""} pasada${viejas.length>1?"s":""} de su vencimiento`:"Ninguna cuenta vencida";
   // vendedores
-  const vends=[...new Set(facturas.map(f=>(f.vendedor||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"es"));
+  const vends=[...new Set(facturas.map(f=>String(f.vendedor||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"es"));
   const sel=$("#fVend");const cur=sel.value;
   sel.innerHTML='<option value="">Todos los vendedores</option>'+vends.map(v=>`<option${v===cur?" selected":""}>${esc(v)}</option>`).join("");
   // filtros
-  const q=st.q.trim().toLowerCase();
+  const qs=busqTxt(st.q).split(" ").filter(Boolean),qRif=normRif(st.q);
   let list=rows.filter(r=>{
-    if(st.vend&&(r.vendedor||"").trim()!==st.vend)return false;
+    if(st.vend&&String(r.vendedor||"").trim()!==st.vend)return false;
     if(st.estado==="abiertas"&&r.saldo<=0)return false;
     if(st.estado==="pagadas"&&r.saldo>0)return false;
     if(st.cliente&&ck(r)!==st.cliente)return false;
-    if(q&&!((r.cliente||"").toLowerCase().includes(q)||String(r.numero||"").toLowerCase().includes(q)||normRif(r.rif).toLowerCase().includes(normRif(q).toLowerCase()||"\u0000")))return false;
+    if(qs.length){const h=busqTxt([r.cliente,r.numero,r.rif,fmtRif(r.rif),r.vendedor].join(" "));
+      if(!(qs.every(w=>h.includes(w))||(qRif.length>=4&&normRif(r.rif).includes(qRif))||busqTxt(r.cliente).replace(/ /g,"").includes(qs.join(""))))return false;}
     return true;});
   const v=$("#vista");
   if(!loadedF){v.innerHTML=`<div class="list"><div class="empty"><span class="spin"></span>Cargando cuentas…</div></div>`;return;}
-  if(st.tab==="clientes")return renderClientes(list,v);
+  if(st.tab==="clientes")return renderCxcClientes(list,v);
   list.sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")||(b.creado||0)-(a.creado||0));
   if(!facturas.length){v.innerHTML=`<div class="list"><div class="empty"><strong>Todavía no hay notas cargadas</strong><span>Importa el Excel de cuentas por cobrar de Profit, o sube la foto de una nota de entrega.</span>${canWrite?'<button class="primary" type="button" onclick="abrirNueva()">+ Cargar la primera nota</button>':""}</div></div>`;return;}
   const filtroCli=st.cliente?`<div class="toolbar" style="margin-bottom:10px"><span class="note">Mostrando solo <b>${esc(list[0]?.cliente||st.cliente)}</b></span><button class="ghost" type="button" onclick="st.cliente='';render()">Quitar filtro ✕</button></div>`:"";
@@ -1145,7 +1147,7 @@ function render(){
   v.querySelectorAll(".row[data-id]").forEach(b=>b.onclick=()=>abrirDetalle(b.dataset.id));
 }
 
-function renderClientes(list,v){
+function renderCxcClientes(list,v){
   const g={};
   for(const r of list){const k=ck(r);(g[k]??={nombre:r.cliente||"Sin nombre",rif:k.startsWith("r:")?k.slice(2):"",n:0,saldo:0,total:0,ids:[]});g[k].n++;g[k].saldo+=r.saldo;g[k].total+=Number(r.montoUSD)||0;g[k].ids.push(r.id);}
   const ult={};for(const a of abonos){if(!ult[a.facturaId]||a.fecha>ult[a.facturaId])ult[a.facturaId]=a.fecha;}
@@ -1157,7 +1159,7 @@ function renderClientes(list,v){
 }
 function syncTabs(){document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.tab===st.tab)));}
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{st.tab=b.dataset.tab;syncTabs();render();});
-$("#q").oninput=e=>{st.q=e.target.value;render();};
+$("#q").oninput=e=>{st.q=e.target.value;render();};st.q=$("#q").value||"";
 $("#fVend").onchange=e=>{st.vend=e.target.value;render();};
 $("#fEstado").onchange=e=>{st.estado=e.target.value;render();};
 
@@ -1775,7 +1777,9 @@ function renderVend(){
     $("#fVend").value=v;ir("cxc");$("#fVend").value=v;});
 }
 const _renderCxc=render;
-render=function(){_renderCxc();renderMv();renderVend();renderClientes();renderNe();renderProv();renderPed();renderEmp();renderCom();renderInv();};
+render=function(){
+  try{_renderCxc();}catch(e){console.error(e);const v=$("#vista");if(v)v.innerHTML=`<div class="list"><div class="empty"><strong>No se pudo mostrar la lista</strong><span>${esc(e&&e.message||String(e))}</span><button type="button" onclick="st.q='';$('#q').value='';render()">Limpiar búsqueda</button></div></div>`;}
+  for(const f of [renderMv,renderVend,renderClientes,renderNe,renderProv,renderPed,renderEmp,renderCom,renderInv])try{f();}catch(e){console.error(e);}};
 let secGuardada="cxc";try{secGuardada=localStorage.getItem("db18.sec")||"cxc";}catch(e){}
 setTimeout(()=>ir(secGuardada),0); // después de cargar todo el código (antes fallaba al abrir en "Pedido")
 
