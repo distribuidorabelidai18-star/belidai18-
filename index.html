@@ -771,7 +771,7 @@ body[data-rol="vendedor"] #cxcActions{display:none!important}
       </div>
       <div class="toolbar" style="margin-top:10px"><label class="neIva"><input type="checkbox" id="neIva"> Agregar IVA (16%)</label><label class="f neD">Descuento 1 %<input id="neD1" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></label><label class="f neD">Descuento 2 %<input id="neD2" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></label><span class="spacer"></span><span class="note" id="neCliInfo"></span></div></div>
       <form class="scan" id="neScan" novalidate>
-        <label class="f">Piezas<input id="neQty" type="number" min="1" value="1" inputmode="numeric"></label>
+        <label class="f">Piezas<input id="neQty" type="number" min="1" value="1" inputmode="numeric" enterkeyhint="next"></label>
         <label class="f">Producto (código, referencia o nombre)<input id="neCode" data-sug="prod" autocomplete="off" placeholder="Busca el producto…" enterkeyhint="next"></label>
         <label class="f">Precio $ c/u<input id="nePre" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
         <label class="f">Desc. %<input id="neDesc" type="number" min="0" max="100" step="0.5" inputmode="decimal" placeholder="0"></label>
@@ -3927,7 +3927,9 @@ $("#neScan").onsubmit=e=>{e.preventDefault();const code=$("#neCode").value.trim(
   if(i>=0){ne.items[i].cantidad=(Number(ne.items[i].cantidad)||0)+q;ne.items[i].precio=pr;if($("#neDesc").value!=="")ne.items[i].desc=dc;}
   else ne.items.push({codigo:p.codigo,referencia:p.referencia||"",descripcion:p.descripcion||"",unidad:p.unidad||"PZA",cantidad:q,precio:pr,...(dc?{desc:dc}:{})});
   {const k=ne.items.findIndex(x=>String(x.codigo)===String(p.codigo));const vp=$("#nePre").value.trim();if(!vp||vp===$("#nePre").dataset.auto)ofAplicarNe(ne.items[k]);}
-  guardarNe();beep(true);pintarNe(p.codigo);neMsg("");$("#neCode").value="";$("#neQty").value=1;$("#nePre").value="";$("#nePre").dataset.auto="";$("#neDesc").value="";$("#neCode").focus();};
+  guardarNe();beep(true);pintarNe(p.codigo);neMsg("");$("#neCode").value="";$("#neQty").value=1;$("#nePre").value="";$("#nePre").dataset.auto="";$("#neDesc").value="";$("#neQty").focus();$("#neQty").select();};
+$("#neQty").onfocus=()=>$("#neQty").select();
+$("#neQty").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("#neCode").focus();}});
 $("#neVaciar").onclick=()=>{const b=$("#neVaciar");if(b.dataset.ok){ne=neVacia();cargarCamposNe();guardarNe();neMsg("");pintarNe();b.textContent="Vaciar";delete b.dataset.ok;}
   else{b.dataset.ok=1;b.textContent="¿Vaciar todo?";setTimeout(()=>{b.textContent="Vaciar";delete b.dataset.ok;},3000);}};
 function neDesde(o,btn){if(ne.items.length&&!btn.dataset.ok){btn.dataset.ok=1;btn.textContent="Ya tienes una nota a medio hacer. Toca otra vez para reemplazarla";return;}
