@@ -373,14 +373,14 @@ a.btnfile{text-decoration:none}
 .selp:has(input:checked){background:var(--accent-soft)}
 .selbar{position:sticky;bottom:calc(-28px - env(safe-area-inset-bottom,0px));background:var(--bg);padding:12px 0 calc(4px + env(safe-area-inset-bottom,0px));display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line)}
 
-.ci{display:grid;grid-template-columns:3.25rem minmax(0,1fr) auto 7.5rem 5.8rem 6.5rem 2.75rem;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
+.ci{display:grid;grid-template-columns:3.25rem minmax(0,1fr) auto 7.5rem 9.6rem 6.5rem 2.75rem;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
 .ci:first-child{border-top:0}
 .ci.head{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;padding-block:9px}
 .ci .pr{display:flex;align-items:center;gap:4px;font-family:var(--f-mono);color:var(--muted)}
 .ci .pr input{text-align:right;font-family:var(--f-mono);font-weight:600;padding:7px 8px}
 .ci .pr.esp input{border-color:var(--warn);background:var(--warn-soft);color:var(--warn)}
 .ci .st{text-align:right;font-family:var(--f-mono);font-weight:600;font-variant-numeric:tabular-nums}
-.ci .ds{display:flex;align-items:center;gap:3px;font-family:var(--f-mono);color:var(--muted)}.ci .ds input{width:4.4rem;text-align:right;padding-inline:6px;-moz-appearance:textfield}.ci .ds input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}.ci .ds.on input{border-color:var(--ok);color:var(--ok);font-weight:700}
+.ci .ds{display:flex;align-items:center;gap:3px;font-family:var(--f-mono);color:var(--muted)}.ci .ds .dmas{margin:0 2px;font-weight:700}.ci .ds input{width:3.4rem;text-align:right;padding-inline:6px;-moz-appearance:textfield}.ci .ds input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}.ci .ds.on input{border-color:var(--ok);color:var(--ok);font-weight:700}
 .ci .st s{color:var(--muted);font-weight:400;font-size:.8em;margin-right:6px}
 .ci .x{color:var(--bad);border-color:transparent;background:transparent;padding:6px;min-height:0;font-size:1.05rem}
 .ci .lbl{display:none;font-size:.72rem;color:var(--muted)}
@@ -1521,7 +1521,7 @@ function renderDetalle(first){
   </form>`:f.saldo<=0?`<div class="status ok">✓ Esta cuenta está pagada.</div>`:""}
   ${msgAbono?`<div class="status ok" role="status" style="flex-wrap:wrap">✓ ${esc(msgAbono)}${ultRecibo?`<button type="button" class="primary" id="recUlt" style="margin-left:auto">🧾 Ver / Imprimir ${ultRecibo.t==="nc"?"nota de crédito":"recibo"}</button>`:""}</div>`:""}
   ${(()=>{const nt=notaDeFactura(f);if(!nt)return "";const its=nt.items||[];const mx=5;const u=its.reduce((a,i)=>a+(Number(i.cantidad)||0),0);
-    const li=i=>`<div class="nsl"><span class="num nsq">${Number(i.cantidad)||0} ×</span><span class="nsd">${esc(i.descripcion)}<small>${esc(i.referencia||i.codigo)}${descDe(i)?` · desc. ${descDe(i)}%`:""}</small></span><span class="num">${fmt(subDe(i))}</span></div>`;
+    const li=i=>`<div class="nsl"><span class="num nsq">${Number(i.cantidad)||0} ×</span><span class="nsd">${esc(i.descripcion)}<small>${esc(i.referencia||i.codigo)}${descDe(i)?` · desc. ${descTxt(i)}`:""}</small></span><span class="num">${fmt(subDe(i))}</span></div>`;
     return `<div class="card nsum"><div class="nshead"><div><div class="eyebrow">Nota de entrega</div><div class="mono" style="font-weight:700;font-size:1.05rem">N° ${esc(nt.numero)}</div></div><div class="note" style="text-align:right">${fFecha(nt.fecha)}${nt.vence?`<br>vence ${fFecha(nt.vence)}`:""}</div></div>
       <div class="nslist">${its.slice(0,mx).map(li).join("")}<div id="nsMas" hidden>${its.slice(mx).map(li).join("")}</div>${its.length>mx?`<button type="button" class="linkbtn" id="nsVerMas">Ver ${its.length-mx} producto${its.length-mx>1?"s":""} más</button>`:""}</div>
       <div class="nstot">${neDescFilas(nt).map(([k,v])=>`<div><span>${esc(k)}</span><span class="num">− ${fmt(v)}</span></div>`).join("")}${nt.iva?`<div><span>Subtotal</span><span class="num">${fmt(neBase(nt))}</span></div><div><span>IVA 16%</span><span class="num">${fmt(neIva(nt))}</span></div>`:""}<div class="big2"><span>Total · ${u} pieza${u===1?"":"s"}</span><span class="num">${fmt(neTotal(nt))}</span></div></div>
@@ -2714,7 +2714,7 @@ function ofertaDe(cod,{fecha,excl,vigentes}={}){let best=null;
     if(!best||(e==="activa"&&ofEstado(best.o,fecha)!=="activa")||Number(it.precio)<Number(best.it.precio))best={o,it,rest};}
   return best;}
 function ofAplicarNe(it){if(!it)return;const of=ofertaDe(it.codigo,{fecha:ne.fecha,excl:ne.editando});const q=Number(it.cantidad)||0;
-  if(of&&q>=Math.max(1,Number(of.it.minimo)||1)&&q<=of.rest){it.precio=r2(of.it.precio);it.oferta=of.o.id;delete it.desc;}
+  if(of&&q>=Math.max(1,Number(of.it.minimo)||1)&&q<=of.rest){it.precio=r2(of.it.precio);it.oferta=of.o.id;delete it.desc;delete it.desc2;}
   else if(it.oferta){delete it.oferta;const p=productos.find(x=>String(x.codigo)===String(it.codigo));const s_=p?precioPara(p,ne.cliente):null;if(s_)it.precio=s_.v;}}
 const ofLink=()=>location.origin+location.pathname.replace(/[^/]*$/,"")+"pedido.html?cliente&ofertas";
 function pintarOfertas(){const el=$("#ofLista");if(!el||!esDueno)return;
@@ -3360,14 +3360,18 @@ function precioSugerido(p){const cli=nomK(cot.cliente);
     for(const c of prev){const it=(c.items||[]).find(i=>String(i.codigo)===String(p.codigo));if(it&&Number(it.precio)>0)return {v:Number(it.precio),de:"cli"};}}
   if(Number(p.precio)>0)return {v:Number(p.precio),de:"lista"};return null;}
 function ctMsg(html,cls){const m=$("#ctMsg");m.hidden=!html;m.className="status "+(cls||"");m.innerHTML=html||"";}
-const descDe=i=>Math.min(100,Math.max(0,Number(i.desc)||0));
+const pctOk=v=>Math.min(100,Math.max(0,Number(v)||0));
+/* Descuento por producto: "desc" y "desc2" (segundo % en cascada, ej. 30% + 10% = 37%). descDe da el total. */
+const descDe=i=>{const a=pctOk(i.desc),b=pctOk(i.desc2);return b?Math.round((100-(100-a)*(100-b)/100)*10000)/10000:a;};
+const descTxt=i=>{const a=pctOk(i.desc),b=pctOk(i.desc2),f=v=>v.toLocaleString("es-VE");return b?(a?f(a)+"% + ":"")+f(b)+"%":f(a)+"%";};
+const descCopia=i=>({...(pctOk(i.desc)?{desc:pctOk(i.desc)}:{}),...(pctOk(i.desc2)?{desc2:pctOk(i.desc2)}:{})});
 const subDe=i=>r2((Number(i.cantidad)||0)*(Number(i.precio)||0)*(1-descDe(i)/100));
 const brutoCot=o=>r2((o.items||[]).reduce((s,i)=>s+(Number(i.cantidad)||0)*(Number(i.precio)||0),0));
 function totalCot(o){return r2((o.items||[]).reduce((s,i)=>s+subDe(i),0));}
 function pintarCot(flash){
   const el=$("#ctItems");if(!el)return;
   if(!cot.items.length){el.innerHTML='<div class="empty">Busca un producto, ponle las piezas y el precio, y toca Agregar.</div>';}
-  else el.innerHTML='<div class="ci head"><span>Foto</span><span>Producto</span><span>Piezas</span><span>Precio c/u</span><span>Desc. %</span><span class="r">Subtotal</span><span></span></div>'+cot.items.map((it,i)=>{
+  else el.innerHTML='<div class="ci head"><span>Foto</span><span>Producto</span><span>Piezas</span><span>Precio c/u</span><span>Desc. % (1 + 2)</span><span class="r">Subtotal</span><span></span></div>'+cot.items.map((it,i)=>{
     const p=productos.find(x=>String(x.codigo)===String(it.codigo));const lista=Number(p?.precio)||0;const esp=lista>0&&Number(it.precio)>0&&r2(it.precio)!==r2(lista);
     const ex=loadedInv?existencia(it.codigo):null;
     const fid=fotoDe(it);
@@ -3376,12 +3380,13 @@ function pintarCot(flash){
     <span class="c-p" style="min-width:0"><div class="cl" style="white-space:normal">${esc(it.descripcion)}</div><div class="sub" style="white-space:normal">${esc(it.referencia||"—")} · ${esc(it.codigo)}${ex!=null?` · <span style="color:${ex<(Number(it.cantidad)||0)?"var(--bad)":"inherit"}">hay ${ex}</span>`:""}${lista?` · lista ${fmt(lista)}`:""}${esp?` · <b style="color:var(--warn)">precio especial</b>`:""}</div></span>
     <span><span class="lbl">Piezas</span><span class="qty"><button type="button" data-d="-1" aria-label="Menos">−</button><input class="iq" type="number" min="1" inputmode="numeric" value="${Number(it.cantidad)||1}" aria-label="Piezas"><button type="button" data-d="1" aria-label="Más">+</button></span></span>
     <span><span class="lbl">Precio c/u</span><span class="pr${esp?" esp":""}">$<input class="ip" type="text" inputmode="decimal" autocomplete="off" value="${Number(it.precio)?r2(it.precio):""}" placeholder="0,00" aria-label="Precio por pieza"></span></span>
-    <span><span class="lbl">Descuento</span><span class="ds${descDe(it)?" on":""}"><input class="idc" type="number" min="0" max="100" step="0.5" inputmode="decimal" value="${descDe(it)||""}" placeholder="0" aria-label="Descuento en porcentaje">%</span></span>
+    <span><span class="lbl">Descuento</span><span class="ds${descDe(it)?" on":""}"><input class="idc" type="number" min="0" max="100" step="0.5" inputmode="decimal" value="${pctOk(it.desc)||""}" placeholder="0" aria-label="Descuento 1 en porcentaje">%<span class="dmas">+</span><input class="idc2" type="number" min="0" max="100" step="0.5" inputmode="decimal" value="${pctOk(it.desc2)||""}" placeholder="0" aria-label="Descuento 2 en porcentaje (en cascada)">%</span></span>
     <span class="st"><span class="lbl">Subtotal</span><span class="sv">${descDe(it)?`<s>${fmt((Number(it.cantidad)||0)*(Number(it.precio)||0))}</s>`:""}${fmt(subDe(it))}</span></span>
     <button type="button" class="x" aria-label="Quitar">✕</button></div>`;}).join("");
   el.querySelectorAll(".ci[data-i]").forEach(r=>{const i=+r.dataset.i,iq=r.querySelector(".iq"),ip=r.querySelector(".ip");
     const sub=()=>{const it=cot.items[i];r.querySelector(".sv").innerHTML=(descDe(it)?`<s>${fmt((Number(it.cantidad)||0)*(Number(it.precio)||0))}</s>`:"")+fmt(subDe(it));r.querySelector(".ds").classList.toggle("on",!!descDe(it));totCot();};
-    const idc=r.querySelector(".idc");idc.onfocus=()=>idc.select();idc.oninput=()=>{let v=parseFloat(String(idc.value).replace(",","."));v=v>0?Math.min(100,v):0;cot.items[i].desc=v;guardarCot();sub();};idc.onblur=()=>{idc.value=descDe(cot.items[i])||"";};
+    const idc=r.querySelector(".idc");idc.onfocus=()=>idc.select();idc.oninput=()=>{let v=parseFloat(String(idc.value).replace(",","."));v=v>0?Math.min(100,v):0;cot.items[i].desc=v;guardarCot();sub();};idc.onblur=()=>{idc.value=pctOk(cot.items[i].desc)||"";};
+    const idc2=r.querySelector(".idc2");idc2.onfocus=()=>idc2.select();idc2.oninput=()=>{let v=parseFloat(String(idc2.value).replace(",","."));cot.items[i].desc2=v>0?Math.min(100,v):0;guardarCot();sub();};idc2.onblur=()=>{idc2.value=pctOk(cot.items[i].desc2)||"";};
     r.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const n=(Number(cot.items[i].cantidad)||0)+Number(b.dataset.d);if(n>0){cot.items[i].cantidad=n;iq.value=n;guardarCot();sub();}});
     iq.onfocus=()=>iq.select();iq.oninput=()=>{const n=parseInt(iq.value);if(n>0){cot.items[i].cantidad=n;guardarCot();sub();}};iq.onblur=()=>{iq.value=cot.items[i].cantidad;};
     ip.onfocus=()=>ip.select();ip.oninput=()=>{const v=parseFloat(String(ip.value).replace(",","."));cot.items[i].precio=v>=0?v:0;guardarCot();sub();};
@@ -3411,7 +3416,7 @@ $("#ctNeto").onchange=e=>{cot.precioNeto=e.target.checked;guardarCot();};
    El total puede variar algún céntimo por redondeo del precio unitario. */
 function vistaCot(o){if(!o?.precioNeto)return o;
   return {...o,items:(o.items||[]).map(i=>{const d=descDe(i);if(!d)return i;const c=Number(i.cantidad)||0;
-    return {...i,precio:r2((Number(i.precio)||0)*(1-d/100)),desc:0};})};}
+    return {...i,precio:r2((Number(i.precio)||0)*(1-d/100)),desc:0,desc2:0};})};}
 cargarCamposCot();
 [["#ctCli","cliente"],["#ctVal","validez"],["#ctNot","notas"]].forEach(([s,k])=>$(s).oninput=e=>{cot[k]=e.target.value;guardarCot();});
 function sugerirEnForm(){const p=buscarProducto($("#ctCode").value);const ip=$("#ctPre");if(!p){ip.placeholder="0,00";return;}
@@ -3437,7 +3442,7 @@ function cotHTML(o){o=vistaCot(o);const conD=o.items.some(i=>descDe(i)>0);const 
     <div style="text-align:right"><div style="font-size:13px;font-weight:700">COTIZACIÓN</div><div class="mono" style="font-size:14px;font-weight:700">N° ${esc(o.numero)}</div><div>Fecha: ${fFecha(o.fecha||hoy())}</div>${o.validez?`<div>Válida hasta: ${fFecha(o.validez)}</div>`:""}</div></div>
     <div class="meta"><div><b>Cliente:</b> ${esc(o.cliente||"—")}</div>${o.notas?`<div><b>Condiciones:</b> ${esc(o.notas)}</div>`:""}</div>
     <table><thead><tr><th class="c">#</th>${conF?'<th class="c">Foto</th>':""}<th>Referencia</th><th>Descripción</th><th class="c">Piezas</th><th class="r">Precio c/u</th>${conD?'<th class="c">Desc.</th>':""}<th class="r">Total</th></tr></thead><tbody>
-    ${o.items.map((it,i)=>{const f=fotoDe(it);return `<tr><td class="c">${i+1}</td>${conF?`<td class="c" style="width:70px;padding:3px">${f?`<img src="${BLOB}${esc(f)}" alt="" style="width:62px;height:62px;object-fit:contain;display:block;margin:auto">`:""}</td>`:""}<td class="mono">${esc(it.referencia||it.codigo)}</td><td>${esc(it.descripcion)}</td><td class="c"><b>${Number(it.cantidad)||0}</b></td><td class="r">${fmt(it.precio)}</td>${conD?`<td class="c">${descDe(it)?descDe(it).toLocaleString("es-VE")+"%":"—"}</td>`:""}<td class="r">${fmt(subDe(it))}</td></tr>`;}).join("")}
+    ${o.items.map((it,i)=>{const f=fotoDe(it);return `<tr><td class="c">${i+1}</td>${conF?`<td class="c" style="width:70px;padding:3px">${f?`<img src="${BLOB}${esc(f)}" alt="" style="width:62px;height:62px;object-fit:contain;display:block;margin:auto">`:""}</td>`:""}<td class="mono">${esc(it.referencia||it.codigo)}</td><td>${esc(it.descripcion)}</td><td class="c"><b>${Number(it.cantidad)||0}</b></td><td class="r">${fmt(it.precio)}</td>${conD?`<td class="c">${descDe(it)?descTxt(it):"—"}</td>`:""}<td class="r">${fmt(subDe(it))}</td></tr>`;}).join("")}
     ${conD?`<tr><td colspan="${(conF?4:3)+3}" style="text-align:right">Subtotal sin descuento</td><td class="r">${fmt(brutoCot(o))}</td></tr><tr><td colspan="${(conF?4:3)+3}" style="text-align:right">Descuento</td><td class="r">− ${fmt(r2(brutoCot(o)-totalCot(o)))}</td></tr>`:""}
     <tr class="tot"><td colspan="${conF?4:3}" style="text-align:right">TOTAL</td><td class="c">${u}</td><td></td>${conD?"<td></td>":""}<td class="r">${fmt(totalCot(o))}</td></tr></tbody></table>
     <p style="margin-top:14px;font-size:11px;color:#444">Precios en dólares (USD). Sujeto a disponibilidad de inventario al momento de confirmar el pedido.</p></div>`;}
@@ -3467,7 +3472,7 @@ function cotPDF(J,o,fotos){o=vistaCot(o);fotos=fotos||{};const conD=o.items.some
     let x=M;lines.forEach((l,i)=>{const c=cols[i];d.rect(x,y,c.w,hh);
       if(c.foto){if(img){const s=Math.min((c.w-3)/img.w,(hh-3)/img.h),w=img.w*s,h=img.h*s;try{d.addImage(img.url,"JPEG",x+(c.w-w)/2,y+(hh-h)/2,w,h);}catch(e){}}}
       else{d.setFont(c.f||"helvetica",i===iP?"bold":"normal");d.text(l,ax(c,x),y+4.6,ao(c));}x+=c.w;});y+=hh;};
-  o.items.forEach((it,i)=>fila([i+1,...(conF?[""]:[]),it.referencia||it.codigo,it.descripcion||"",Number(it.cantidad)||0,fmt(it.precio),...(conD?[descDe(it)?descDe(it).toLocaleString("es-VE")+"%":"—"]:[]),fmt(subDe(it))],fotos[fotoDe(it)]));
+  o.items.forEach((it,i)=>fila([i+1,...(conF?[""]:[]),it.referencia||it.codigo,it.descripcion||"",Number(it.cantidad)||0,fmt(it.precio),...(conD?[descDe(it)?descTxt(it):"—"]:[]),fmt(subDe(it))],fotos[fotoDe(it)]));
   {const u=o.items.reduce((s,i)=>s+(Number(i.cantidad)||0),0);
   const lw=cols.slice(0,cols.length-1).reduce((s,c)=>s+c.w,0),cw=cols[cols.length-1].w;
   if(y+(conD?14:0)+8>H-M){d.addPage();y=M;}  // el total y sus líneas van siempre juntos
@@ -3886,19 +3891,20 @@ function precioPara(p,cliente){const cli=nomK(cliente);
   if(Number(p.precio)>0)return {v:Number(p.precio),de:"lista"};return null;}
 function pintarNe(flash){const el=$("#neItems");if(!el)return;
   if(!ne.items.length){el.innerHTML='<div class="empty">Busca un producto, ponle las piezas y el precio, y toca Agregar.</div>';}
-  else el.innerHTML='<div class="ci head"><span></span><span>Producto</span><span>Piezas</span><span>Precio c/u</span><span>Desc. %</span><span class="r">Subtotal</span><span></span></div>'+ne.items.map((it,i)=>{
+  else el.innerHTML='<div class="ci head"><span></span><span>Producto</span><span>Piezas</span><span>Precio c/u</span><span>Desc. % (1 + 2)</span><span class="r">Subtotal</span><span></span></div>'+ne.items.map((it,i)=>{
     const p=productos.find(x=>String(x.codigo)===String(it.codigo));const lista=Number(p?.precio)||0;const esp=lista>0&&Number(it.precio)>0&&r2(it.precio)!==r2(lista);
     const ex=loadedInv?existencia(it.codigo)+(ne.editando&&!ne.pedidoId?((notasEnt.find(n=>n.id===ne.editando)?.items||[]).find(x=>String(x.codigo)===String(it.codigo))?.cantidad||0):0):null;
     return `<div class="ci${String(it.codigo)===String(flash)?" flash":""}" data-i="${i}">${fotoCelda(fotoDe(it),"","")}
     <span style="min-width:0"><div class="cl" style="white-space:normal">${esc(it.descripcion)}</div><div class="sub" style="white-space:normal">${esc(it.referencia||"—")} · ${esc(it.codigo)}${ex!=null&&!ne.pedidoId?` · <span style="color:${ex<(Number(it.cantidad)||0)?"var(--bad)":"inherit"}">hay ${ex}</span>`:""}${lista?` · lista ${fmt(lista)}`:""}${it.oferta?` · <b style="color:#c2410c">🔥 OFERTA</b>`:esp?` · <b style="color:var(--warn)">precio especial</b>`:""}${(()=>{if(it.oferta)return "";const of=ofertaDe(it.codigo,{fecha:ne.fecha,excl:ne.editando});return of?` · <span style="color:#c2410c">🔥 oferta ${fmt(of.it.precio)} llevando ${Math.max(1,Number(of.it.minimo)||1)}+${isFinite(of.rest)?` (quedan ${of.rest})`:""}</span>`:"";})()}${!(Number(it.precio)>0)?` · <b style="color:var(--bad)">sin precio</b>`:""}</div></span>
     <span><span class="lbl">Piezas</span><span class="qty"><button type="button" data-d="-1" aria-label="Menos">−</button><input class="iq" type="number" min="1" inputmode="numeric" value="${Number(it.cantidad)||1}" aria-label="Piezas"><button type="button" data-d="1" aria-label="Más">+</button></span></span>
     <span><span class="lbl">Precio c/u</span><span class="pr${esp?" esp":""}">$<input class="ip" type="text" inputmode="decimal" autocomplete="off" value="${Number(it.precio)?r2(it.precio):""}" placeholder="0,00" aria-label="Precio por pieza"></span></span>
-    <span><span class="lbl">Descuento</span><span class="ds${descDe(it)?" on":""}"><input class="idc" type="number" min="0" max="100" step="0.5" inputmode="decimal" value="${descDe(it)||""}" placeholder="0" aria-label="Descuento">%</span></span>
+    <span><span class="lbl">Descuento</span><span class="ds${descDe(it)?" on":""}"><input class="idc" type="number" min="0" max="100" step="0.5" inputmode="decimal" value="${pctOk(it.desc)||""}" placeholder="0" aria-label="Descuento 1 en porcentaje">%<span class="dmas">+</span><input class="idc2" type="number" min="0" max="100" step="0.5" inputmode="decimal" value="${pctOk(it.desc2)||""}" placeholder="0" aria-label="Descuento 2 en porcentaje (en cascada)">%</span></span>
     <span class="st"><span class="lbl">Subtotal</span><span class="sv">${descDe(it)?`<s>${fmt((Number(it.cantidad)||0)*(Number(it.precio)||0))}</s>`:""}${fmt(subDe(it))}</span></span>
     <button type="button" class="x" aria-label="Quitar">✕</button></div>`;}).join("");
   el.querySelectorAll(".ci[data-i]").forEach(r=>{const i=+r.dataset.i,iq=r.querySelector(".iq"),ip=r.querySelector(".ip"),idc=r.querySelector(".idc");
     const sub=()=>{const it=ne.items[i];r.querySelector(".sv").innerHTML=(descDe(it)?`<s>${fmt((Number(it.cantidad)||0)*(Number(it.precio)||0))}</s>`:"")+fmt(subDe(it));r.querySelector(".ds").classList.toggle("on",!!descDe(it));totNe();};
-    idc.onfocus=()=>idc.select();idc.oninput=()=>{let v=parseFloat(String(idc.value).replace(",","."));ne.items[i].desc=v>0?Math.min(100,v):0;guardarNe();sub();};idc.onblur=()=>{idc.value=descDe(ne.items[i])||"";};
+    idc.onfocus=()=>idc.select();idc.oninput=()=>{let v=parseFloat(String(idc.value).replace(",","."));ne.items[i].desc=v>0?Math.min(100,v):0;guardarNe();sub();};idc.onblur=()=>{idc.value=pctOk(ne.items[i].desc)||"";};
+    {const idc2=r.querySelector(".idc2");idc2.onfocus=()=>idc2.select();idc2.oninput=()=>{let v=parseFloat(String(idc2.value).replace(",","."));ne.items[i].desc2=v>0?Math.min(100,v):0;guardarNe();sub();};idc2.onblur=()=>{idc2.value=pctOk(ne.items[i].desc2)||"";};}
     const ofCambio=()=>{const ant=ne.items[i].oferta||"",pa=ne.items[i].precio;ofAplicarNe(ne.items[i]);if((ne.items[i].oferta||"")!==ant||ne.items[i].precio!==pa){ip.value=Number(ne.items[i].precio)?r2(ne.items[i].precio):"";return true;}return false;};
     r.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const n=(Number(ne.items[i].cantidad)||0)+Number(b.dataset.d);if(n>0){ne.items[i].cantidad=n;iq.value=n;const c=ofCambio();guardarNe();if(c)pintarNe();else sub();}});
     iq.onfocus=()=>iq.select();iq.oninput=()=>{const n=parseInt(iq.value);if(n>0){ne.items[i].cantidad=n;ofCambio();guardarNe();sub();}};iq.onblur=()=>{iq.value=ne.items[i].cantidad;pintarNe();};
@@ -3939,7 +3945,7 @@ $("#neVaciar").onclick=()=>{const b=$("#neVaciar");if(b.dataset.ok){ne=neVacia()
 function neDesde(o,btn){if(ne.items.length&&!btn.dataset.ok){btn.dataset.ok=1;btn.textContent="Ya tienes una nota a medio hacer. Toca otra vez para reemplazarla";return;}
   ne={...neVacia(),cliente:o.cliente||"",notas:o.notas||"",pedidoId:o.pedidoId||"",cotizacion:o.cotizacion||"",webId:o.webId||"",
     items:(o.items||[]).map(i=>{const p=productos.find(x=>String(x.codigo)===String(i.codigo));let pr=Number(i.precio);if(!(pr>0)&&p){const s_=precioPara(p,o.cliente);pr=s_?s_.v:0;}
-      return {codigo:i.codigo,referencia:i.referencia||"",descripcion:i.descripcion||"",unidad:i.unidad||"PZA",cantidad:Number(i.cantidad)||1,precio:pr||0,...(descDe(i)?{desc:descDe(i)}:{})};})};
+      return {codigo:i.codigo,referencia:i.referencia||"",descripcion:i.descripcion||"",unidad:i.unidad||"PZA",cantidad:Number(i.cantidad)||1,precio:pr||0,...descCopia(i)};})};
   const c=cliMaestro(ne.cliente,"");if(c){ne.rif=c.rif||"";ne.vendedor=c.vendedor||"";ne.vence=venceSegun(c,ne.fecha);}else ne.vence=venceSegun(null,ne.fecha);
   ne.numero=neSugNumero();ne.numAuto=true;cargarCamposNe();guardarNe();cerrar();ir("ne");abrirNeTab("nueva");
   neMsg(`Nota armada ${o.pedidoId?"con el pedido":"con la cotización"}. Revisa el <b>número de Profit</b>, los precios y toca Guardar nota.`,"ok");}
@@ -3950,7 +3956,7 @@ function neHTML(o){const logo=$(".logo")?.src||"";const cd=neCliDatos(o);const c
     <div style="text-align:right"><div style="font-size:13px;font-weight:700">GUÍA DE DESPACHO</div><div class="mono" style="font-size:14px;font-weight:700">N° ${esc(o.numero)}</div><div>Fecha: ${fFecha(o.fecha||hoy())}</div>${o.vence?`<div>Vence: ${fFecha(o.vence)}</div>`:""}</div></div>
     <div class="meta"><div><b>Cliente:</b> ${esc(o.cliente||"—")}</div><div><b>RIF / C.I.:</b> ${cd.rif?esc(fmtRif(cd.rif)):"—"}</div>${cd.dir?`<div style="grid-column:1/-1"><b>Dirección:</b> ${esc(cd.dir)}</div>`:""}${cd.tel?`<div><b>Teléfono:</b> ${esc(cd.tel)}</div>`:""}${o.vendedor?`<div><b>Vendedor:</b> ${esc(o.vendedor)}</div>`:""}${o.notas?`<div style="grid-column:1/-1"><b>Condiciones:</b> ${esc(o.notas)}</div>`:""}</div>
     <table><thead><tr><th class="c">#</th><th>Referencia</th><th>Descripción</th><th class="c">Cant.</th><th class="r">Precio c/u</th>${conD?'<th class="c">Desc.</th>':""}<th class="r">Total</th></tr></thead><tbody>
-    ${o.items.map((it,i)=>`<tr><td class="c">${i+1}</td><td class="mono">${esc(it.referencia||it.codigo)}</td><td>${esc(it.descripcion)}</td><td class="c"><b>${Number(it.cantidad)||0}</b></td><td class="r">${fmt(it.precio)}</td>${conD?`<td class="c">${descDe(it)?descDe(it).toLocaleString("es-VE")+"%":"—"}</td>`:""}<td class="r">${fmt(subDe(it))}</td></tr>`).join("")}
+    ${o.items.map((it,i)=>`<tr><td class="c">${i+1}</td><td class="mono">${esc(it.referencia||it.codigo)}</td><td>${esc(it.descripcion)}</td><td class="c"><b>${Number(it.cantidad)||0}</b></td><td class="r">${fmt(it.precio)}</td>${conD?`<td class="c">${descDe(it)?descTxt(it):"—"}</td>`:""}<td class="r">${fmt(subDe(it))}</td></tr>`).join("")}
     ${neDescFilas(o).length?`<tr><td colspan="${nc}" style="text-align:right">Total productos</td><td class="r">${fmt(brutoCot(o))}</td></tr>`+neDescFilas(o).map(([k,v])=>`<tr><td colspan="${nc}" style="text-align:right">${esc(k)}</td><td class="r">− ${fmt(v)}</td></tr>`).join(""):""}
     ${o.iva?`<tr><td colspan="${nc}" style="text-align:right">Subtotal</td><td class="r">${fmt(neBase(o))}</td></tr><tr><td colspan="${nc}" style="text-align:right">IVA 16%</td><td class="r">${fmt(neIva(o))}</td></tr>`:""}
     <tr class="tot"><td colspan="3" style="text-align:right">TOTAL</td><td class="c">${u}</td><td></td>${conD?"<td></td>":""}<td class="r">${fmt(neTotal(o))}</td></tr></tbody></table>
@@ -3975,7 +3981,7 @@ function nePDF(J,o){const cd=neCliDatos(o);const conD=o.items.some(i=>descDe(i)>
   const ax=(c,x)=>c.a==="center"?x+c.w/2:c.a==="right"?x+c.w-1.5:x+1.5,ao=c=>c.a?{align:c.a}:undefined;
   const cab=()=>{d.setDrawColor(140);d.setLineWidth(.2);let x=M;d.setFont("helvetica","bold");d.setFontSize(8);for(const c of cols){d.setFillColor(235,235,235);d.rect(x,y,c.w,7,"FD");d.text(c.t,ax(c,x),y+4.6,ao(c));x+=c.w;}y+=7;};
   cab();d.setFontSize(9);
-  o.items.forEach((it,n)=>{const vals=[n+1,it.referencia||it.codigo,it.descripcion||"",Number(it.cantidad)||0,fmt(it.precio),...(conD?[descDe(it)?descDe(it).toLocaleString("es-VE")+"%":"—"]:[]),fmt(subDe(it))];
+  o.items.forEach((it,n)=>{const vals=[n+1,it.referencia||it.codigo,it.descripcion||"",Number(it.cantidad)||0,fmt(it.precio),...(conD?[descDe(it)?descTxt(it):"—"]:[]),fmt(subDe(it))];
     const lines=vals.map((v,i)=>{d.setFont(cols[i].f||"helvetica","normal");return d.splitTextToSize(String(v),cols[i].w-3);});const hh=Math.max(...lines.map(l=>l.length))*4+3;
     if(y+hh>H-M){d.addPage();y=M;cab();d.setFontSize(9);}let x=M;lines.forEach((l,i)=>{const c=cols[i];d.rect(x,y,c.w,hh);d.setFont(c.f||"helvetica",i===iP?"bold":"normal");d.text(l,ax(c,x),y+4.6,ao(c));x+=c.w;});y+=hh;});
   const u=o.items.reduce((s_,i)=>s_+(Number(i.cantidad)||0),0);const lw=cols.slice(0,-1).reduce((s_,c)=>s_+c.w,0),cw=cols.at(-1).w;
@@ -4023,7 +4029,7 @@ $("#neGuardar").onclick=async()=>{const b=$("#neGuardar");
   b.disabled=true;b.textContent="Guardando…";
   try{const ant=notasEnt.find(n=>n.id===id);const c=cliMaestro(ne.cliente,ne.rif);const rif=normRif(ne.rif)||normRif(c?.rif)||"";
     const doc={numero,cliente:ne.cliente.trim(),rif,vendedor:ne.vendedor.trim(),fecha:ne.fecha||hoy(),vence:ne.vence||ne.fecha||hoy(),notas:ne.notas.trim(),iva:!!ne.iva,...(neDs(ne)[0]?{d1:neDs(ne)[0]}:{}),...(neDs(ne)[1]?{d2:neDs(ne)[1]}:{}),
-      items:ne.items.map(i=>({codigo:i.codigo,referencia:i.referencia||"",descripcion:i.descripcion||"",unidad:i.unidad||"PZA",cantidad:Number(i.cantidad)||1,precio:r2(i.precio),...(descDe(i)?{desc:descDe(i)}:{}),...(i.oferta?{oferta:i.oferta}:{})})),
+      items:ne.items.map(i=>({codigo:i.codigo,referencia:i.referencia||"",descripcion:i.descripcion||"",unidad:i.unidad||"PZA",cantidad:Number(i.cantidad)||1,precio:r2(i.precio),...descCopia(i),...(i.oferta?{oferta:i.oferta}:{})})),
       subtotal:neBase(ne),montoIva:neIva(ne),total:neTotal(ne),pedidoId:ne.pedidoId||"",cotizacion:ne.cotizacion||"",creado:ant?.creado||Date.now(),editado:ant?Date.now():null};
     await db.doc("notas/"+id).set(doc);
     const fa=facturas.find(f=>f.id==="p"+id)||{};const fd={...fa,cliente:doc.cliente,rif,vendedor:doc.vendedor,numero,fecha:doc.fecha,vencimiento:doc.vence,moneda:"USD",montoOriginal:doc.total,tasa:null,montoUSD:doc.total,origen:fa.origen||"programa",notaId:id,imagen:fa.imagen||"",creado:fa.creado||Date.now()};delete fd.id;
