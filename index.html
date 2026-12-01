@@ -712,6 +712,7 @@ body[data-rol="vendedor"] #cxcActions{display:none!important}
         <label class="f">Válida hasta<input id="ctVal" type="date"></label>
         <label class="f">Condiciones / notas<input id="ctNot" autocomplete="off" placeholder="Ej: precios en $, pago de contado"></label>
       </div>
+      <label class="ctNeto"><input type="checkbox" id="ctVerDesc"> <span><b>Mostrar descuento aparte:</b> antes del total salen «Subtotal sin descuento» y «Descuento». Apagado, el total sale directo</span></label>
       <label class="ctNeto"><input type="checkbox" id="ctNeto"> <span><b>Precio directo:</b> en la cotización sale el precio ya con el descuento, sin mostrar el %</span></label></div>
       <button type="button" class="ctLista" id="ctAbrirLista"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/></svg><span><b>Ver lista de productos</b><small>Marca los que quieras o agrégalos todos de una vez</small></span></button>
       <form class="scan" id="ctScan" novalidate>
@@ -769,7 +770,7 @@ body[data-rol="vendedor"] #cxcActions{display:none!important}
         <label class="f">Vencimiento<input id="neVence" type="date"></label>
         <label class="f" style="grid-column:span 2">Condiciones / notas<input id="neNot" autocomplete="off" placeholder="Ej: pago en Zelle, 30 días"></label>
       </div>
-      <div class="toolbar" style="margin-top:10px"><label class="neIva"><input type="checkbox" id="neIva"> Agregar IVA (16%)</label><label class="f neD">Descuento 1 %<input id="neD1" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></label><label class="f neD">Descuento 2 %<input id="neD2" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></label><span class="spacer"></span><span class="note" id="neCliInfo"></span></div></div>
+      <div class="toolbar" style="margin-top:10px"><label class="neIva"><input type="checkbox" id="neIva"> Agregar IVA (16%)</label><label class="neIva" title="Si está apagado, el total sale directo con los descuentos de cada producto ya aplicados"><input type="checkbox" id="neVerDesc"> Mostrar «Descuento por producto» en el total</label><label class="f neD">Descuento 1 %<input id="neD1" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></label><label class="f neD">Descuento 2 %<input id="neD2" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></label><span class="spacer"></span><span class="note" id="neCliInfo"></span></div></div>
       <form class="scan" id="neScan" novalidate>
         <label class="f">Piezas<input id="neQty" type="number" min="1" value="1" inputmode="numeric" enterkeyhint="next"></label>
         <label class="f">Producto (código, referencia o nombre)<input id="neCode" data-sug="prod" autocomplete="off" placeholder="Busca el producto…" enterkeyhint="next"></label>
@@ -3410,8 +3411,9 @@ function renderCot(){
 function abrirCotTab(t){cotTab=t;document.querySelectorAll("#ctTabs [data-ct]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.ct===t)));
   for(const k of ["nueva","guardadas"])$("#ct-"+k).hidden=k!==t;renderCot();}
 document.querySelectorAll("#ctTabs [data-ct]").forEach(b=>b.onclick=()=>abrirCotTab(b.dataset.ct));
-function cargarCamposCot(){if(!cot.validez)cot.validez=sumarDias(7);$("#ctCli").value=cot.cliente;$("#ctVal").value=cot.validez;$("#ctNot").value=cot.notas;$("#ctNeto").checked=!!cot.precioNeto;}
+function cargarCamposCot(){if(!cot.validez)cot.validez=sumarDias(7);$("#ctCli").value=cot.cliente;$("#ctVal").value=cot.validez;$("#ctNot").value=cot.notas;$("#ctNeto").checked=!!cot.precioNeto;$("#ctVerDesc").checked=!!cot.verDescProd;}
 $("#ctNeto").onchange=e=>{cot.precioNeto=e.target.checked;guardarCot();};
+$("#ctVerDesc").onchange=e=>{cot.verDescProd=e.target.checked;guardarCot();};
 /* Cotización con "precio directo": cada precio sale ya rebajado y sin la columna de descuento.
    El total puede variar algún céntimo por redondeo del precio unitario. */
 function vistaCot(o){if(!o?.precioNeto)return o;
@@ -3443,7 +3445,7 @@ function cotHTML(o){o=vistaCot(o);const conD=o.items.some(i=>descDe(i)>0);const 
     <div class="meta"><div><b>Cliente:</b> ${esc(o.cliente||"—")}</div>${o.notas?`<div><b>Condiciones:</b> ${esc(o.notas)}</div>`:""}</div>
     <table><thead><tr><th class="c">#</th>${conF?'<th class="c">Foto</th>':""}<th>Referencia</th><th>Descripción</th><th class="c">Piezas</th><th class="r">Precio c/u</th>${conD?'<th class="c">Desc.</th>':""}<th class="r">Total</th></tr></thead><tbody>
     ${o.items.map((it,i)=>{const f=fotoDe(it);return `<tr><td class="c">${i+1}</td>${conF?`<td class="c" style="width:70px;padding:3px">${f?`<img src="${BLOB}${esc(f)}" alt="" style="width:62px;height:62px;object-fit:contain;display:block;margin:auto">`:""}</td>`:""}<td class="mono">${esc(it.referencia||it.codigo)}</td><td>${esc(it.descripcion)}</td><td class="c"><b>${Number(it.cantidad)||0}</b></td><td class="r">${fmt(it.precio)}</td>${conD?`<td class="c">${descDe(it)?descTxt(it):"—"}</td>`:""}<td class="r">${fmt(subDe(it))}</td></tr>`;}).join("")}
-    ${conD?`<tr><td colspan="${(conF?4:3)+3}" style="text-align:right">Subtotal sin descuento</td><td class="r">${fmt(brutoCot(o))}</td></tr><tr><td colspan="${(conF?4:3)+3}" style="text-align:right">Descuento</td><td class="r">− ${fmt(r2(brutoCot(o)-totalCot(o)))}</td></tr>`:""}
+    ${conD&&o.verDescProd?`<tr><td colspan="${(conF?4:3)+3}" style="text-align:right">Subtotal sin descuento</td><td class="r">${fmt(brutoCot(o))}</td></tr><tr><td colspan="${(conF?4:3)+3}" style="text-align:right">Descuento</td><td class="r">− ${fmt(r2(brutoCot(o)-totalCot(o)))}</td></tr>`:""}
     <tr class="tot"><td colspan="${conF?4:3}" style="text-align:right">TOTAL</td><td class="c">${u}</td><td></td>${conD?"<td></td>":""}<td class="r">${fmt(totalCot(o))}</td></tr></tbody></table>
     <p style="margin-top:14px;font-size:11px;color:#444">Precios en dólares (USD). Sujeto a disponibilidad de inventario al momento de confirmar el pedido.</p></div>`;}
 function cotPDF(J,o,fotos){o=vistaCot(o);fotos=fotos||{};const conD=o.items.some(i=>descDe(i)>0);const conF=o.items.some(i=>fotos[fotoDe(i)]);
@@ -3477,7 +3479,7 @@ function cotPDF(J,o,fotos){o=vistaCot(o);fotos=fotos||{};const conD=o.items.some
   const lw=cols.slice(0,cols.length-1).reduce((s,c)=>s+c.w,0),cw=cols[cols.length-1].w;
   if(y+(conD?14:0)+8>H-M){d.addPage();y=M;}  // el total y sus líneas van siempre juntos
   d.setDrawColor(140);d.setLineWidth(.2);d.setTextColor(0);
-  if(conD){d.setFont("helvetica","normal");d.setFontSize(9);
+  if(conD&&o.verDescProd){d.setFont("helvetica","normal");d.setFontSize(9);
     for(const [lab,val] of [["Subtotal sin descuento",fmt(brutoCot(o))],["Descuento","- "+fmt(r2(brutoCot(o)-totalCot(o)))]]){
       d.rect(M,y,lw,7,"S");d.rect(M+lw,y,cw,7,"S");d.text(lab,M+lw-2,y+4.6,{align:"right"});d.text(val,X1-1.5,y+4.6,{align:"right"});y+=7;}}
   const wT=cols.slice(0,iP).reduce((s,c)=>s+c.w,0),xr=M+wT+cols[iP].w,wl=cols.slice(iP+1,cols.length-1).reduce((s,c)=>s+c.w,0);
@@ -3517,7 +3519,7 @@ function verCotHoja(o,guardada){
   $("#cvPdf").onclick=()=>descargarCot(o,$("#cvMsg"));
   $("#cvPrint").onclick=()=>{$("#printArea").innerHTML=cotHTML(o);try{window.print();}catch(e){}};
   if(!guardada)return;
-  $("#cvEdit").onclick=()=>{cot={cliente:o.cliente||"",validez:o.validez||"",notas:o.notas||"",precioNeto:!!o.precioNeto,items:(o.items||[]).map(i=>({...i})),numero:o.numero};cargarCamposCot();guardarCot();cerrar();abrirCotTab("nueva");
+  $("#cvEdit").onclick=()=>{cot={cliente:o.cliente||"",validez:o.validez||"",notas:o.notas||"",precioNeto:!!o.precioNeto,verDescProd:!!o.verDescProd,items:(o.items||[]).map(i=>({...i})),numero:o.numero};cargarCamposCot();guardarCot();cerrar();abrirCotTab("nueva");
     ctMsg(`Estás cambiando la cotización <b>${esc(o.numero)}</b>. Al guardar se actualiza.`,"");};
   $("#cvPed").onclick=()=>{const b=$("#cvPed");
     if(ped.items.length&&!b.dataset.ok){b.dataset.ok=1;b.textContent="Ya tienes un pedido a medio armar. Toca otra vez para reemplazarlo";return;}
@@ -3539,7 +3541,7 @@ $("#ctGuardar").onclick=async()=>{
   try{
     if(!cot.numero){let t=0;while(t<20&&(await db.doc("cotizaciones/"+numero).get()).exists){const m=numero.match(/^(.*-)(\d+)$/);numero=m[1]+String(+m[2]+1).padStart(2,"0");t++;}}
     const ant=cotizaciones.find(x=>x.numero===numero);
-    const doc={numero,cliente:cot.cliente.trim(),validez:cot.validez||"",notas:cot.notas.trim(),...(cot.precioNeto?{precioNeto:true}:{}),items:cot.items.map(i=>{const f=fotoDe(i);return {...i,cantidad:Number(i.cantidad)||1,precio:r2(i.precio),...(f?{foto:f}:{})};}),total:totalCot(cot),fecha:ant?.fecha||hoy(),creado:ant?.creado||Date.now(),editado:ant?Date.now():null};
+    const doc={numero,cliente:cot.cliente.trim(),validez:cot.validez||"",notas:cot.notas.trim(),...(cot.precioNeto?{precioNeto:true}:{}),...(cot.verDescProd?{verDescProd:true}:{}),items:cot.items.map(i=>{const f=fotoDe(i);return {...i,cantidad:Number(i.cantidad)||1,precio:r2(i.precio),...(f?{foto:f}:{})};}),total:totalCot(cot),fecha:ant?.fecha||hoy(),creado:ant?.creado||Date.now(),editado:ant?Date.now():null};
     await db.doc("cotizaciones/"+numero).set(doc);
     cot=cotVacia();cargarCamposCot();guardarCot();pintarCot();renderCot();
     ctMsg(`✓ Cotización <b>${esc(numero)}</b> guardada. <button class="linkbtn" type="button" id="ctAbrir">Descargar su PDF</button>`,"ok");
@@ -3850,7 +3852,7 @@ function guardarNe(){try{localStorage.setItem("db18.ne",JSON.stringify(ne));}cat
 const neIdDe=n=>String(n||"").replace(/[^A-Za-z0-9_\-]/g,"");
 /* Dos descuentos generales de la nota, en cascada sobre el total de los productos (ej: 35%, o 30% + 10%). */
 const neDs=o=>[o?.d1,o?.d2].map(v=>Math.min(100,Math.max(0,Number(v)||0)));
-function neDescFilas(o){const f=[];const t=totalCot(o),b=brutoCot(o);if(b-t>0.004)f.push(["Descuento por producto",r2(b-t)]);
+function neDescFilas(o){const f=[];const t=totalCot(o),b=brutoCot(o);if(o?.verDescProd&&b-t>0.004)f.push(["Descuento por producto",r2(b-t)]);
   let base=t;for(const d of neDs(o))if(d>0){const m=r2(base*d/100);f.push(["Descuento "+d.toLocaleString("es-VE")+"%",m]);base=r2(base-m);}return f;}
 const neBase=o=>{let base=totalCot(o);for(const d of neDs(o))if(d>0)base=r2(base-r2(base*d/100));return base;},neIva=o=>o.iva?r2(neBase(o)*IVA):0,neTotal=o=>r2(neBase(o)+neIva(o));
 function neMsg(html,cls){const m=$("#neMsg");m.hidden=!html;m.className="status "+(cls||"");m.innerHTML=html||"";}
@@ -3875,7 +3877,7 @@ function neAplicarCli(desde){const c=desde==="rif"?cliMaestro("",$("#neRif").val
   guardarNe();neInfoCli();}
 function cargarCamposNe(){if(!ne.fecha)ne.fecha=hoy();
   $("#neNum").value=ne.numero||(ne.editando?"":neSugNumero());if(!ne.numero&&$("#neNum").value){ne.numero=$("#neNum").value;ne.numAuto=true;}
-  $("#neCli").value=ne.cliente;$("#neRif").value=ne.rif?fmtRif(ne.rif):"";$("#neVen").value=ne.vendedor;$("#neFec").value=ne.fecha;$("#neVence").value=ne.vence||"";$("#neNot").value=ne.notas;$("#neIva").checked=!!ne.iva;$("#neD1").value=neDs(ne)[0]||"";$("#neD2").value=neDs(ne)[1]||"";
+  $("#neCli").value=ne.cliente;$("#neRif").value=ne.rif?fmtRif(ne.rif):"";$("#neVen").value=ne.vendedor;$("#neFec").value=ne.fecha;$("#neVence").value=ne.vence||"";$("#neNot").value=ne.notas;$("#neIva").checked=!!ne.iva;$("#neVerDesc").checked=!!ne.verDescProd;$("#neD1").value=neDs(ne)[0]||"";$("#neD2").value=neDs(ne)[1]||"";
   $("#neNum").readOnly=!!ne.editando;neInfoCli();}
 $("#neNum").addEventListener("input",()=>{ne.numAuto=false;});
 [["#neNum","numero"],["#neCli","cliente"],["#neRif","rif"],["#neVen","vendedor"],["#neNot","notas"]].forEach(([s_,k])=>$(s_).addEventListener("input",e=>{ne[k]=e.target.value;guardarNe();if(k==="cliente"||k==="rif")neInfoCli();}));
@@ -3883,6 +3885,7 @@ $("#neCli").addEventListener("change",()=>neAplicarCli("cli"));$("#neRif").addEv
 $("#neFec").onchange=e=>{ne.fecha=e.target.value||hoy();if(!ne._venceManual){ne.vence=venceSegun(cliMaestro(ne.cliente,ne.rif),ne.fecha);$("#neVence").value=ne.vence;}guardarNe();};
 $("#neVence").onchange=e=>{ne.vence=e.target.value;ne._venceManual=true;guardarNe();};
 $("#neIva").onchange=e=>{ne.iva=e.target.checked;guardarNe();totNe();};
+$("#neVerDesc").onchange=e=>{ne.verDescProd=e.target.checked;guardarNe();totNe();};
 [["#neD1","d1"],["#neD2","d2"]].forEach(([s_,k])=>{const el=$(s_);el.onfocus=()=>el.select();
   el.oninput=()=>{const v=parseFloat(String(el.value).replace(",","."));ne[k]=v>0?Math.min(100,v):0;guardarNe();totNe();};el.onblur=()=>{el.value=neDs(ne)[k==="d1"?0:1]||"";};});
 function precioPara(p,cliente){const cli=nomK(cliente);
@@ -3943,7 +3946,7 @@ $("#neQty").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault(
 $("#neVaciar").onclick=()=>{const b=$("#neVaciar");if(b.dataset.ok){ne=neVacia();cargarCamposNe();guardarNe();neMsg("");pintarNe();b.textContent="Vaciar";delete b.dataset.ok;}
   else{b.dataset.ok=1;b.textContent="¿Vaciar todo?";setTimeout(()=>{b.textContent="Vaciar";delete b.dataset.ok;},3000);}};
 function neDesde(o,btn){if(ne.items.length&&!btn.dataset.ok){btn.dataset.ok=1;btn.textContent="Ya tienes una nota a medio hacer. Toca otra vez para reemplazarla";return;}
-  ne={...neVacia(),cliente:o.cliente||"",notas:o.notas||"",pedidoId:o.pedidoId||"",cotizacion:o.cotizacion||"",webId:o.webId||"",
+  ne={...neVacia(),cliente:o.cliente||"",notas:o.notas||"",verDescProd:!!o.verDescProd,pedidoId:o.pedidoId||"",cotizacion:o.cotizacion||"",webId:o.webId||"",
     items:(o.items||[]).map(i=>{const p=productos.find(x=>String(x.codigo)===String(i.codigo));let pr=Number(i.precio);if(!(pr>0)&&p){const s_=precioPara(p,o.cliente);pr=s_?s_.v:0;}
       return {codigo:i.codigo,referencia:i.referencia||"",descripcion:i.descripcion||"",unidad:i.unidad||"PZA",cantidad:Number(i.cantidad)||1,precio:pr||0,...descCopia(i)};})};
   const c=cliMaestro(ne.cliente,"");if(c){ne.rif=c.rif||"";ne.vendedor=c.vendedor||"";ne.vence=venceSegun(c,ne.fecha);}else ne.vence=venceSegun(null,ne.fecha);
@@ -3957,7 +3960,7 @@ function neHTML(o){const logo=$(".logo")?.src||"";const cd=neCliDatos(o);const c
     <div class="meta"><div><b>Cliente:</b> ${esc(o.cliente||"—")}</div><div><b>RIF / C.I.:</b> ${cd.rif?esc(fmtRif(cd.rif)):"—"}</div>${cd.dir?`<div style="grid-column:1/-1"><b>Dirección:</b> ${esc(cd.dir)}</div>`:""}${cd.tel?`<div><b>Teléfono:</b> ${esc(cd.tel)}</div>`:""}${o.vendedor?`<div><b>Vendedor:</b> ${esc(o.vendedor)}</div>`:""}${o.notas?`<div style="grid-column:1/-1"><b>Condiciones:</b> ${esc(o.notas)}</div>`:""}</div>
     <table><thead><tr><th class="c">#</th><th>Referencia</th><th>Descripción</th><th class="c">Cant.</th><th class="r">Precio c/u</th>${conD?'<th class="c">Desc.</th>':""}<th class="r">Total</th></tr></thead><tbody>
     ${o.items.map((it,i)=>`<tr><td class="c">${i+1}</td><td class="mono">${esc(it.referencia||it.codigo)}</td><td>${esc(it.descripcion)}</td><td class="c"><b>${Number(it.cantidad)||0}</b></td><td class="r">${fmt(it.precio)}</td>${conD?`<td class="c">${descDe(it)?descTxt(it):"—"}</td>`:""}<td class="r">${fmt(subDe(it))}</td></tr>`).join("")}
-    ${neDescFilas(o).length?`<tr><td colspan="${nc}" style="text-align:right">Total productos</td><td class="r">${fmt(brutoCot(o))}</td></tr>`+neDescFilas(o).map(([k,v])=>`<tr><td colspan="${nc}" style="text-align:right">${esc(k)}</td><td class="r">− ${fmt(v)}</td></tr>`).join(""):""}
+    ${neDescFilas(o).length?`<tr><td colspan="${nc}" style="text-align:right">Total productos</td><td class="r">${fmt(o.verDescProd?brutoCot(o):totalCot(o))}</td></tr>`+neDescFilas(o).map(([k,v])=>`<tr><td colspan="${nc}" style="text-align:right">${esc(k)}</td><td class="r">− ${fmt(v)}</td></tr>`).join(""):""}
     ${o.iva?`<tr><td colspan="${nc}" style="text-align:right">Subtotal</td><td class="r">${fmt(neBase(o))}</td></tr><tr><td colspan="${nc}" style="text-align:right">IVA 16%</td><td class="r">${fmt(neIva(o))}</td></tr>`:""}
     <tr class="tot"><td colspan="3" style="text-align:right">TOTAL</td><td class="c">${u}</td><td></td>${conD?"<td></td>":""}<td class="r">${fmt(neTotal(o))}</td></tr></tbody></table>
     <p style="margin-top:10px;font-size:11px;color:#444">Montos en dólares (USD).</p>
@@ -3985,7 +3988,7 @@ function nePDF(J,o){const cd=neCliDatos(o);const conD=o.items.some(i=>descDe(i)>
     const lines=vals.map((v,i)=>{d.setFont(cols[i].f||"helvetica","normal");return d.splitTextToSize(String(v),cols[i].w-3);});const hh=Math.max(...lines.map(l=>l.length))*4+3;
     if(y+hh>H-M){d.addPage();y=M;cab();d.setFontSize(9);}let x=M;lines.forEach((l,i)=>{const c=cols[i];d.rect(x,y,c.w,hh);d.setFont(c.f||"helvetica",i===iP?"bold":"normal");d.text(l,ax(c,x),y+4.6,ao(c));x+=c.w;});y+=hh;});
   const u=o.items.reduce((s_,i)=>s_+(Number(i.cantidad)||0),0);const lw=cols.slice(0,-1).reduce((s_,c)=>s_+c.w,0),cw=cols.at(-1).w;
-  const dF=neDescFilas(o);const extra=[...(dF.length?[["Total productos",fmt(brutoCot(o))],...dF.map(([k,v])=>[k,"- "+fmt(v)])]:[]),...(o.iva?[["Subtotal",fmt(neBase(o))],["IVA 16%",fmt(neIva(o))]]:[])];
+  const dF=neDescFilas(o);const extra=[...(dF.length?[["Total productos",fmt(o.verDescProd?brutoCot(o):totalCot(o))],...dF.map(([k,v])=>[k,"- "+fmt(v)])]:[]),...(o.iva?[["Subtotal",fmt(neBase(o))],["IVA 16%",fmt(neIva(o))]]:[])];
   if(y+extra.length*7+8+54>H-M){d.addPage();y=M;}
   d.setDrawColor(140);d.setLineWidth(.2);d.setFont("helvetica","normal");d.setFontSize(9);
   for(const [lab,val] of extra){d.rect(M,y,lw,7);d.rect(M+lw,y,cw,7);d.text(lab,M+lw-2,y+4.6,{align:"right"});d.text(val,X1-1.5,y+4.6,{align:"right"});y+=7;}
@@ -4028,7 +4031,7 @@ $("#neGuardar").onclick=async()=>{const b=$("#neGuardar");
   delete b.dataset.ok;if(!db)return neMsg("Inicia sesión para guardar.","err");
   b.disabled=true;b.textContent="Guardando…";
   try{const ant=notasEnt.find(n=>n.id===id);const c=cliMaestro(ne.cliente,ne.rif);const rif=normRif(ne.rif)||normRif(c?.rif)||"";
-    const doc={numero,cliente:ne.cliente.trim(),rif,vendedor:ne.vendedor.trim(),fecha:ne.fecha||hoy(),vence:ne.vence||ne.fecha||hoy(),notas:ne.notas.trim(),iva:!!ne.iva,...(neDs(ne)[0]?{d1:neDs(ne)[0]}:{}),...(neDs(ne)[1]?{d2:neDs(ne)[1]}:{}),
+    const doc={numero,cliente:ne.cliente.trim(),rif,vendedor:ne.vendedor.trim(),fecha:ne.fecha||hoy(),vence:ne.vence||ne.fecha||hoy(),notas:ne.notas.trim(),iva:!!ne.iva,...(ne.verDescProd?{verDescProd:true}:{}),...(neDs(ne)[0]?{d1:neDs(ne)[0]}:{}),...(neDs(ne)[1]?{d2:neDs(ne)[1]}:{}),
       items:ne.items.map(i=>({codigo:i.codigo,referencia:i.referencia||"",descripcion:i.descripcion||"",unidad:i.unidad||"PZA",cantidad:Number(i.cantidad)||1,precio:r2(i.precio),...descCopia(i),...(i.oferta?{oferta:i.oferta}:{})})),
       subtotal:neBase(ne),montoIva:neIva(ne),total:neTotal(ne),pedidoId:ne.pedidoId||"",cotizacion:ne.cotizacion||"",creado:ant?.creado||Date.now(),editado:ant?Date.now():null};
     await db.doc("notas/"+id).set(doc);
