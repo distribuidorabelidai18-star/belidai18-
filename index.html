@@ -233,6 +233,17 @@ a.wabtn{display:inline-flex;align-items:center;justify-content:center;text-decor
 .neMini{position:relative;cursor:zoom-in;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden}.neMini .hojaDoc{padding:16px}.neMini .hojaDoc table{font-size:12px}
 .neMini .hojaDoc .meta{grid-template-columns:1fr}.neMini .hojaDoc .phead img{width:72px}.neMini .hojaDoc .firmas{display:none}
 @media (max-width:560px){.neMini .hojaDoc{zoom:.82;padding:12px}}
+ .camv{position:fixed;inset:0;z-index:210;background:#000;display:flex;flex-direction:column;color:#fff}
+.camv .cbox{position:relative;flex:1;min-height:0;overflow:hidden}
+.camv video{width:100%;height:100%;object-fit:cover}
+.camv .guia{position:absolute;left:8%;right:8%;top:35%;height:26%;border:3px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.35)}
+.camv .guia.ok{border-color:#22c55e}.camv .guia.mal{border-color:#ef4444}
+.camv .cpie{padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));background:#111;display:grid;gap:10px}
+.camv .cmsg{font-size:1rem;min-height:1.4em}
+.camv .cqty{display:flex;align-items:center;gap:8px}.camv .cqty input{width:5rem;text-align:center;font-size:1.1rem}
+.camv .cpie button{min-height:48px}
+#pdScan{grid-template-columns:7rem minmax(0,1fr) auto auto}
+@media (max-width:600px){#pdScan{grid-template-columns:6rem minmax(0,1fr)}}
 .visor{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.92);display:flex;flex-direction:column}
 .visor .vbar{display:flex;gap:8px;justify-content:flex-end;padding:10px max(12px,env(safe-area-inset-right,0px)) 10px 12px;padding-top:calc(10px + env(safe-area-inset-top,0px))}
 .visor .vbar button{background:rgba(255,255,255,.12);color:#fff;border-color:transparent;min-width:44px;font-size:1.05rem}
@@ -836,6 +847,7 @@ body[data-rol="vendedor"] #cxcActions{display:none!important}
         <label class="f">Cantidad<input id="pdQty" type="number" min="1" value="1" inputmode="numeric"></label>
         <label class="f">Código de barras, referencia o nombre<input id="pdCode" data-sug="prod" autocomplete="off" placeholder="Escanea o escribe…" enterkeyhint="done"></label>
         <button type="submit">Agregar</button>
+        <button type="button" id="pdCam" hidden>📷 Escanear con la cámara</button>
       </form>
       <div id="pdMsg" hidden></div>
       <div class="list" id="pdItems"></div>
@@ -3161,6 +3173,46 @@ $("#pdScan").onsubmit=e=>{e.preventDefault();const code=$("#pdCode").value.trim(
   if(p){agregarItem(p,q);beep(true);pdMsg("");$("#pdCode").value="";$("#pdQty").value=1;$("#pdCode").focus();}
   else{beep(false);pdMsg(`No encontré <b>${esc(code)}</b> en tus productos. <button class="linkbtn" type="button" id="pdNuevoProd">Registrarlo y agregarlo</button>`,"err");
     $("#pdNuevoProd").onclick=()=>abrirProducto(null,{codigo:/^\d{6,}$/.test(code)?code:"",descripcion:/^\d+$/.test(code)?"":code},q);}};
+/* ---------- Escanear códigos de barra con la cámara del teléfono ----------
+   Usa el lector del navegador (Chrome en Android) y, si no existe, carga ZXing. */
+let zxLib=null;
+function cargarZxing(){if(window.ZXing)return Promise.resolve(window.ZXing);if(zxLib)return zxLib;
+  zxLib=new Promise((ok,ko)=>{const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js";sc.onload=()=>ok(window.ZXing);sc.onerror=()=>{zxLib=null;ko(new Error("No se pudo cargar el lector de códigos. Revisa tu conexión."));};document.head.appendChild(sc);});return zxLib;}
+function abrirEscaner({titulo,qtyIni,alLeer}){
+  const v=document.createElement("div");v.className="camv";v.setAttribute("role","dialog");v.setAttribute("aria-label","Escanear código de barras");
+  v.innerHTML=`<div class="cbox"><video playsinline muted autoplay></video><div class="guia"></div></div>
+    <div class="cpie"><div class="cmsg" aria-live="polite">Abriendo la cámara…</div>
+      <div class="cqty"><span>Cantidad por cada lectura</span><button type="button" data-cq="-1" aria-label="Menos">−</button><input type="number" min="1" inputmode="numeric" value="${Math.max(1,qtyIni||1)}" aria-label="Cantidad"><button type="button" data-cq="1" aria-label="Más">+</button></div>
+      <button type="button" class="primary" data-cfin>✓ Listo (${esc(titulo||"cerrar")})</button></div>`;
+  document.body.appendChild(v);
+  const video=v.querySelector("video"),guia=v.querySelector(".guia"),msg=v.querySelector(".cmsg"),qi=v.querySelector(".cqty input");
+  let stream=null,timer=null,zr=null,cerrado=false,ult="",ultT=0,pausa=0,n=0;
+  v.querySelectorAll("[data-cq]").forEach(b=>b.onclick=()=>{qi.value=Math.max(1,(parseInt(qi.value)||1)+Number(b.dataset.cq));});
+  const fin=()=>{if(cerrado)return;cerrado=true;clearInterval(timer);try{zr&&zr.reset();}catch(e){}try{stream&&stream.getTracks().forEach(t=>t.stop());}catch(e){}v.remove();document.removeEventListener("keydown",esc_);};
+  const esc_=e=>{if(e.key==="Escape")fin();};document.addEventListener("keydown",esc_);
+  v.querySelector("[data-cfin]").onclick=fin;
+  const leido=code=>{code=String(code||"").trim();const t=Date.now();if(!code||t<pausa)return;if(code===ult&&t-ultT<2500){ultT=t;return;}
+    ult=code;ultT=t;pausa=t+1200;const q=Math.max(1,parseInt(qi.value)||1);const r=alLeer(code,q);
+    guia.className="guia "+(r.ok?"ok":"mal");setTimeout(()=>{guia.className="guia";},700);if(navigator.vibrate)try{navigator.vibrate(r.ok?60:[80,60,80]);}catch(e){}
+    if(r.ok)n++;msg.innerHTML=r.html+(n?`<div style="opacity:.7;font-size:.85rem">${n} lectura${n>1?"s":""} agregada${n>1?"s":""}</div>`:"");};
+  const error=e=>{console.error(e);msg.innerHTML=/Permission|NotAllowed/i.test(String(e?.name||e))?"No hay permiso para usar la cámara. Actívalo en la configuración del navegador para este sitio.":"No se pudo abrir la cámara. "+esc(e?.message||"");};
+  (async()=>{try{
+    if("BarcodeDetector" in window){let fm=["ean_13","ean_8","upc_a","upc_e","code_128","code_39","code_93","itf","codabar","qr_code"];
+      try{const sp=await BarcodeDetector.getSupportedFormats();fm=fm.filter(f=>sp.includes(f));}catch(e){}
+      if(fm.length){const det=new BarcodeDetector({formats:fm});
+        stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false});
+        if(cerrado){stream.getTracks().forEach(t=>t.stop());return;}
+        video.srcObject=stream;await video.play().catch(()=>{});msg.textContent="Apunta al código de barras.";
+        let ocupado=false;timer=setInterval(async()=>{if(ocupado||cerrado||video.readyState<2)return;ocupado=true;try{const r=await det.detect(video);if(r&&r[0])leido(r[0].rawValue);}catch(e){}ocupado=false;},180);return;}}
+    const Z=await cargarZxing();if(cerrado)return;zr=new Z.BrowserMultiFormatReader();msg.textContent="Apunta al código de barras.";
+    await zr.decodeFromConstraints({video:{facingMode:{ideal:"environment"}}},video,(res)=>{if(res)leido(res.getText());});
+  }catch(e){error(e);}})();
+  return fin;}
+if(navigator.mediaDevices?.getUserMedia){const b=$("#pdCam");b.hidden=false;
+  b.onclick=()=>abrirEscaner({titulo:"volver al pedido",qtyIni:parseInt($("#pdQty").value)||1,alLeer:(code,q)=>{const p=buscarProducto(code);
+    if(!p){beep(false);return {ok:false,html:`✕ No encontré <b>${esc(code)}</b> en tus productos.`};}
+    agregarItem(p,q);beep(true);const it=ped.items.find(x=>x.codigo===p.codigo);
+    return {ok:true,html:`✓ <b>+${q}</b> ${esc(p.descripcion||p.referencia||p.codigo)}${it?` · ahora ${it.cantidad}`:""}`};}});}
 $("#pdVaciar").onclick=()=>{if(!ped.items.length&&!ped.numero)return;const b=$("#pdVaciar");if(b.dataset.ok){ped={cliente:"",despachador:"",notas:"",items:[],numero:""};["#pdCli","#pdDes","#pdNot"].forEach(s=>$(s).value="");guardarBorrador();pdMsg("");pintarItems();renderPed();b.textContent="Vaciar";delete b.dataset.ok;}else{b.dataset.ok=1;b.textContent="¿Vaciar todo?";setTimeout(()=>{b.textContent="Vaciar";delete b.dataset.ok;},3000);}};
 function hojaHTML(o){
   const logo=$(".logo")?.src||"";const u=o.items.reduce((s,i)=>s+(Number(i.cantidad)||0),0);
