@@ -3182,19 +3182,24 @@ function abrirEscaner({titulo,qtyIni,alLeer}){
   const v=document.createElement("div");v.className="camv";v.setAttribute("role","dialog");v.setAttribute("aria-label","Escanear código de barras");
   v.innerHTML=`<div class="cbox"><video playsinline muted autoplay></video><div class="guia"></div></div>
     <div class="cpie"><div class="cmsg" aria-live="polite">Abriendo la cámara…</div>
-      <div class="cqty"><span>Cantidad por cada lectura</span><button type="button" data-cq="-1" aria-label="Menos">−</button><input type="number" min="1" inputmode="numeric" value="${Math.max(1,qtyIni||1)}" aria-label="Cantidad"><button type="button" data-cq="1" aria-label="Más">+</button></div>
+      <div class="cqty"><span class="cqlab">Cantidad del próximo producto</span><button type="button" data-cq="-1" aria-label="Menos">−</button><input type="number" min="1" inputmode="numeric" value="${Math.max(1,qtyIni||1)}" aria-label="Cantidad"><button type="button" data-cq="1" aria-label="Más">+</button></div>
       <button type="button" class="primary" data-cfin>✓ Listo (${esc(titulo||"cerrar")})</button></div>`;
   document.body.appendChild(v);
   const video=v.querySelector("video"),guia=v.querySelector(".guia"),msg=v.querySelector(".cmsg"),qi=v.querySelector(".cqty input");
   let stream=null,timer=null,zr=null,cerrado=false,ult="",ultT=0,pausa=0,n=0;
-  v.querySelectorAll("[data-cq]").forEach(b=>b.onclick=()=>{qi.value=Math.max(1,(parseInt(qi.value)||1)+Number(b.dataset.cq));});
+  let ultimo=null; // último producto leído: la cantidad se le puede cambiar después de escanear
+  const lab=v.querySelector(".cqlab");
+  const cambiaQ=()=>{const q=Math.max(1,parseInt(qi.value)||1);if(!ultimo||!ultimo.cambiar||q===ultimo.q)return;const r=ultimo.cambiar(q);ultimo.q=q;if(r)msg.innerHTML=r;};
+  v.querySelectorAll("[data-cq]").forEach(b=>b.onclick=()=>{qi.value=Math.max(1,(parseInt(qi.value)||1)+Number(b.dataset.cq));cambiaQ();});
+  qi.oninput=cambiaQ;qi.onchange=cambiaQ;qi.onfocus=()=>qi.select();
   const fin=()=>{if(cerrado)return;cerrado=true;clearInterval(timer);try{zr&&zr.reset();}catch(e){}try{stream&&stream.getTracks().forEach(t=>t.stop());}catch(e){}v.remove();document.removeEventListener("keydown",esc_);};
   const esc_=e=>{if(e.key==="Escape")fin();};document.addEventListener("keydown",esc_);
-  v.querySelector("[data-cfin]").onclick=fin;
+  v.querySelector("[data-cfin]").onclick=()=>{cambiaQ();fin();};
   const leido=code=>{code=String(code||"").trim();const t=Date.now();if(!code||t<pausa)return;if(code===ult&&t-ultT<2500){ultT=t;return;}
-    ult=code;ultT=t;pausa=t+1200;const q=Math.max(1,parseInt(qi.value)||1);const r=alLeer(code,q);
+    ult=code;ultT=t;pausa=t+1200;const q=ultimo?1:Math.max(1,parseInt(qi.value)||1);const r=alLeer(code,q);
     guia.className="guia "+(r.ok?"ok":"mal");setTimeout(()=>{guia.className="guia";},700);if(navigator.vibrate)try{navigator.vibrate(r.ok?60:[80,60,80]);}catch(e){}
-    if(r.ok)n++;msg.innerHTML=r.html+(n?`<div style="opacity:.7;font-size:.85rem">${n} lectura${n>1?"s":""} agregada${n>1?"s":""}</div>`:"");};
+    if(r.ok){n++;ultimo={q,cambiar:r.cambiar};qi.value=q;lab.textContent="Cantidad de este producto";}else{ultimo=null;}
+    msg.innerHTML=r.html+(n?`<div style="opacity:.7;font-size:.85rem">${n} lectura${n>1?"s":""} agregada${n>1?"s":""}</div>`:"");};
   const error=e=>{console.error(e);msg.innerHTML=/Permission|NotAllowed/i.test(String(e?.name||e))?"No hay permiso para usar la cámara. Actívalo en la configuración del navegador para este sitio.":"No se pudo abrir la cámara. "+esc(e?.message||"");};
   (async()=>{try{
     if("BarcodeDetector" in window){let fm=["ean_13","ean_8","upc_a","upc_e","code_128","code_39","code_93","itf","codabar","qr_code"];
@@ -3211,8 +3216,10 @@ function abrirEscaner({titulo,qtyIni,alLeer}){
 if(navigator.mediaDevices?.getUserMedia){const b=$("#pdCam");b.hidden=false;
   b.onclick=()=>abrirEscaner({titulo:"volver al pedido",qtyIni:parseInt($("#pdQty").value)||1,alLeer:(code,q)=>{const p=buscarProducto(code);
     if(!p){beep(false);return {ok:false,html:`✕ No encontré <b>${esc(code)}</b> en tus productos.`};}
-    agregarItem(p,q);beep(true);const it=ped.items.find(x=>x.codigo===p.codigo);
-    return {ok:true,html:`✓ <b>+${q}</b> ${esc(p.descripcion||p.referencia||p.codigo)}${it?` · ahora ${it.cantidad}`:""}`};}});}
+    agregarItem(p,q);beep(true);let puesto=q;const nom=esc(p.descripcion||p.referencia||p.codigo);
+    const txt=()=>{const it=ped.items.find(x=>x.codigo===p.codigo);return `✓ <b>+${puesto}</b> ${nom}${it&&it.cantidad!==puesto?` · total en el pedido: ${it.cantidad}`:""}`;};
+    return {ok:true,html:txt(),cambiar:nq=>{const it=ped.items.find(x=>x.codigo===p.codigo);if(!it)return null;
+      it.cantidad=Math.max(1,(Number(it.cantidad)||0)-puesto+nq);puesto=nq;guardarBorrador();pintarItems(p.codigo);return txt();}};}});}
 $("#pdVaciar").onclick=()=>{if(!ped.items.length&&!ped.numero)return;const b=$("#pdVaciar");if(b.dataset.ok){ped={cliente:"",despachador:"",notas:"",items:[],numero:""};["#pdCli","#pdDes","#pdNot"].forEach(s=>$(s).value="");guardarBorrador();pdMsg("");pintarItems();renderPed();b.textContent="Vaciar";delete b.dataset.ok;}else{b.dataset.ok=1;b.textContent="¿Vaciar todo?";setTimeout(()=>{b.textContent="Vaciar";delete b.dataset.ok;},3000);}};
 function hojaHTML(o){
   const logo=$(".logo")?.src||"";const u=o.items.reduce((s,i)=>s+(Number(i.cantidad)||0),0);
