@@ -546,6 +546,7 @@ body[data-rol="vendedor"] #cxcActions{display:none!important}
       <option value="todas">Todas</option>
     </select>
     <span class="spacer"></span>
+    <button type="button" id="btnCorte">📅 Corte por fechas</button>
     <button type="button" class="primary" id="btnEdoVend">Estado por vendedor</button>
   </div>
 
@@ -2173,6 +2174,45 @@ function abrirEdoVend(vIni){
     $("#evCopy").onclick=async()=>{const m=$("#evWaMsg");m.hidden=false;try{await navigator.clipboard.writeText($("#evTxt").value);m.className="status ok";m.textContent="✓ Mensaje copiado. Pégalo en el chat del vendedor.";}catch(e){$("#evTxt").select();m.className="status";m.textContent="Selecciona el texto y cópialo con Ctrl+C.";}};
     box.scrollIntoView({block:"nearest",behavior:"smooth"});};}
 $("#btnEdoVend").onclick=()=>abrirEdoVend($("#fVend").value||"");
+/* Corte de cuentas por cobrar: notas emitidas entre dos fechas, con lo abonado y lo que deben hoy */
+function corteDatos(c){const l=saldos().filter(f=>{const d=String(f.fecha||"");if(c.desde&&d<c.desde)return false;if(c.hasta&&d>c.hasta)return false;
+    if(c.vend&&String(f.vendedor||"").trim()!==c.vend)return false;if(c.estado==="abiertas"&&f.saldo<=0)return false;if(c.estado==="pagadas"&&f.saldo>0)return false;return true;})
+    .sort((a,b)=>String(a.fecha||"").localeCompare(String(b.fecha||""))||String(a.numero||"").localeCompare(String(b.numero||""),"es",{numeric:true}));
+  const h=hoy(),sum=k=>r2(l.reduce((t,f)=>t+(Number(f[k])||0),0));
+  return {l,monto:sum("montoUSD"),abonado:sum("abonado"),saldo:sum("saldo"),vencido:r2(l.filter(f=>f.saldo>0&&venceDe(f)&&venceDe(f)<h).reduce((t,f)=>t+f.saldo,0)),clientes:new Set(l.map(ck)).size};}
+function corteHTML(c,o){const logo=$(".logo")?.src||"",h=hoy(),td="padding:4px 5px";const est={todas:"Todas",abiertas:"Con saldo",pagadas:"Pagadas"}[c.estado];
+  return `<div class="hojaDoc"><div class="phead"><div style="display:flex;gap:12px;align-items:center">${logo?`<img src="${logo}" alt="">`:""}<div><div style="font-size:14px;font-weight:700">DISTRIBUIDORA BELIDAI 18, C.A.</div><div>RIF J-50222387-8</div></div></div>
+    <div style="text-align:right"><div style="font-size:14px;font-weight:700">CORTE DE CUENTAS POR COBRAR</div><div>Notas del <b>${fFecha(c.desde)}</b> al <b>${fFecha(c.hasta)}</b></div><div>${c.vend?"Vendedor: <b>"+esc(c.vend)+"</b> · ":""}${est} · Saldos al ${fFecha(h)}</div></div></div>
+    <table style="width:100%;border-collapse:collapse;margin-top:12px;font-size:11px"><thead><tr style="background:#ececec"><th style="text-align:left;${td}">Fecha</th><th style="text-align:left;${td}">Nota</th><th style="text-align:left;${td}">Cliente</th>${c.vend?"":`<th style="text-align:left;${td}">Vendedor</th>`}<th style="text-align:left;${td}">Vence</th><th style="text-align:right;${td}">Monto</th><th style="text-align:right;${td}">Abonado</th><th style="text-align:right;${td}">Saldo</th></tr></thead><tbody>
+    ${o.l.map(f=>{const ve=venceDe(f),venc=f.saldo>0&&ve&&ve<h;return `<tr style="border-bottom:1px solid #ddd"><td style="${td};white-space:nowrap">${fFecha(f.fecha)}</td><td style="${td}">${esc(f.numero||"—")}</td><td style="${td}">${esc(f.cliente||"")}</td>${c.vend?"":`<td style="${td}">${esc(f.vendedor||"—")}</td>`}<td style="${td};white-space:nowrap${venc?";color:#b91c1c;font-weight:700":""}">${ve?fFecha(ve):"—"}</td><td style="text-align:right;${td}">${fmt(f.montoUSD)}</td><td style="text-align:right;${td}">${fmt(f.abonado)}</td><td style="text-align:right;${td};font-weight:700">${fmt(f.saldo)}</td></tr>`;}).join("")}
+    <tr style="border-top:2px solid #333"><td colspan="${c.vend?4:5}" style="${td}"><b>TOTAL</b> · ${o.l.length} nota${o.l.length!==1?"s":""} · ${o.clientes} cliente${o.clientes!==1?"s":""}</td><td style="text-align:right;${td}"><b>${fmt(o.monto)}</b></td><td style="text-align:right;${td}"><b>${fmt(o.abonado)}</b></td><td style="text-align:right;${td}"><b>${fmt(o.saldo)}</b></td></tr></tbody></table>
+    ${o.vencido>0?`<p style="margin:8px 0 0;text-align:right">De ese saldo, <b style="color:#b91c1c">${fmt(o.vencido)}</b> está vencido.</p>`:""}</div>`;}
+function abrirCorte(){if(!loadedF)return;const d=new Date(hoy()+"T00:00:00");
+  const c={desde:hoy().slice(0,8)+"01",hasta:hoy(),vend:$("#fVend").value||"",estado:"todas"};
+  const vends=[...new Set(facturas.map(f=>String(f.vendedor||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"es"));
+  const ymd=x=>x.toISOString().slice(0,10);
+  panel(`<div class="ph"><div><div class="eyebrow">Cuentas por cobrar</div><h2>Corte por fechas</h2><div class="note">Las notas emitidas entre dos fechas, con lo que se ha abonado y lo que deben hoy.</div></div><button class="ghost" type="button" onclick="cerrar()" aria-label="Cerrar">✕</button></div>
+    <div class="grid4"><label class="f">Desde<input type="date" id="coD" value="${c.desde}"></label><label class="f">Hasta<input type="date" id="coH" value="${c.hasta}"></label>
+      <label class="f">Vendedor<select id="coV"><option value="">Todos</option>${vends.map(v=>`<option${v===c.vend?" selected":""}>${esc(v)}</option>`).join("")}</select></label>
+      <label class="f">Notas<select id="coE"><option value="todas">Todas</option><option value="abiertas">Solo con saldo</option><option value="pagadas">Solo pagadas</option></select></label></div>
+    <div class="chips" role="group" aria-label="Rango rápido" style="margin-top:8px"><button type="button" data-cr="mes">Este mes</button><button type="button" data-cr="mesant">Mes pasado</button><button type="button" data-cr="sem">Últimos 7 días</button><button type="button" data-cr="anio">Este año</button></div>
+    <div id="coRes"></div>
+    <div class="toolbar"><span class="spacer"></span><button class="primary" type="button" id="coPrint">🖨 Imprimir / PDF</button></div>`);
+  $(".panel").style.width="min(900px,100%)";
+  const pinta=()=>{const o=corteDatos(c);
+    $("#coRes").innerHTML=`<div class="summary" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:10px 0"><div><span class="eyebrow">Vendido</span><span class="mid num">${fmt(o.monto)}</span><span class="note">${o.l.length} nota${o.l.length!==1?"s":""} · ${o.clientes} cliente${o.clientes!==1?"s":""}</span></div><div><span class="eyebrow">Abonado</span><span class="mid num">${fmt(o.abonado)}</span></div><div><span class="eyebrow">Por cobrar</span><span class="mid num">${fmt(o.saldo)}</span></div><div><span class="eyebrow">Vencido</span><span class="mid num"${o.vencido>0?' style="color:var(--bad)"':""}>${fmt(o.vencido)}</span></div></div>
+      ${o.l.length?`<div class="hojaWrap">${corteHTML(c,o)}</div>`:'<div class="list"><div class="empty">No hay notas en ese rango.</div></div>'}`;};
+  const setR=(a,b)=>{c.desde=a;c.hasta=b;$("#coD").value=a;$("#coH").value=b;pinta();};
+  document.querySelectorAll("[data-cr]").forEach(b=>b.onclick=()=>{const y=d.getFullYear(),m=d.getMonth();
+    if(b.dataset.cr==="mes")setR(hoy().slice(0,8)+"01",hoy());
+    else if(b.dataset.cr==="mesant")setR(ymd(new Date(Date.UTC(y,m-1,1))),ymd(new Date(Date.UTC(y,m,0))));
+    else if(b.dataset.cr==="sem")setR(ymd(new Date(Date.UTC(y,m,d.getDate()-6))),hoy());
+    else setR(y+"-01-01",hoy());});
+  $("#coD").onchange=e=>{c.desde=e.target.value;pinta();};$("#coH").onchange=e=>{c.hasta=e.target.value;pinta();};
+  $("#coV").onchange=e=>{c.vend=e.target.value;pinta();};$("#coE").onchange=e=>{c.estado=e.target.value;pinta();};
+  $("#coPrint").onclick=()=>{const o=corteDatos(c);if(!o.l.length)return;$("#printArea").innerHTML=corteHTML(c,o);try{window.print();}catch(e){}};
+  pinta();}
+$("#btnCorte").onclick=abrirCorte;
 $("#btnEdoVend2").onclick=()=>abrirEdoVend("");
 
 /* ---------- Pagos reportados por los vendedores ---------- */
