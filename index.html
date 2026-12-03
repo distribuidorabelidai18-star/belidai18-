@@ -2759,7 +2759,7 @@ $("#btnNC").onclick=abrirNCLista;
    lo vendido se cuenta de las notas de entrega cuyos productos llevan oferta:<id>. */
 var ofertas=[];
 function ofEstado(o,f){if(o.pausada)return "pausada";const h=f||hoy();if(o.desde&&h<o.desde)return "programada";if(o.hasta&&h>o.hasta)return "vencida";return "activa";}
-function ofVendidas(oid,cod,excl){let n=0;for(const x of notasEnt)if(x.id!==excl)for(const it of x.items||[])if(it.oferta===oid&&String(it.codigo)===String(cod))n+=Number(it.cantidad)||0;return n;}
+function ofVendidas(oid,cod,excl){let n=0;for(const x of notasEnt)if(x.id!==excl&&!x.anulada)for(const it of x.items||[])if(it.oferta===oid&&String(it.codigo)===String(cod))n+=Number(it.cantidad)||0;return n;}
 // vigentes:true → incluye también las programadas (para publicar; la página decide por fecha)
 function ofertaDe(cod,{fecha,excl,vigentes}={}){let best=null;
   for(const o of ofertas){const e=ofEstado(o,fecha);if(!(e==="activa"||(vigentes&&e==="programada")))continue;
@@ -2964,10 +2964,13 @@ try{const g=JSON.parse(localStorage.getItem("db18.entrada")||"null");if(g&&Array
 function guardarEnt(){try{localStorage.setItem("db18.entrada",JSON.stringify(ent));}catch(e){}}
 function stockMap(){const m={};const add=(c,n)=>{m[c]=(m[c]||0)+n;};
   for(const d of invDocs)for(const it of d.items||[])add(String(it.codigo),Number(it.cantidad)||0);
-  for(const p of pedidos)for(const it of p.items||[])add(String(it.codigo),-(Number(it.cantidad)||0));
-  for(const n of (typeof notasEnt!=="undefined"?notasEnt:[]))if(!n.pedidoId)for(const it of n.items||[])add(String(it.codigo),-(Number(it.cantidad)||0));
+  const NE=typeof notasEnt!=="undefined"?notasEnt:[];
+  /* Nota anulada: su mercancía vuelve al inventario (y la del pedido del que salió, si salió de un pedido) */
+  const pedAnul=new Set(NE.filter(n=>n.anulada&&n.pedidoId).map(n=>n.pedidoId));
+  for(const p of pedidos)if(!pedAnul.has(p.id))for(const it of p.items||[])add(String(it.codigo),-(Number(it.cantidad)||0));
+  for(const n of NE)if(!n.pedidoId&&!n.anulada)for(const it of n.items||[])add(String(it.codigo),-(Number(it.cantidad)||0));
   for(const c of ncOk())if(c.inventario)for(const it of c.items||[])add(String(it.codigo),Number(it.cantidad)||0);return m;}
-let _sm=null,_smk="";function existencia(c){const k=ncOk().length+":"+notasCred.length+":"+(notasCred.at(-1)?.id||"")+"|"+invDocs.length+"|"+pedidos.length+"|"+(invDocs.at(-1)?.id||"")+(pedidos.at(-1)?.id||"")+"|"+(typeof notasEnt!=="undefined"?notasEnt.length+":"+(notasEnt.at(-1)?.editado||notasEnt.at(-1)?.id||""):"");if(k!==_smk||!_sm){_sm=stockMap();_smk=k;}return _sm[String(c)]||0;}
+let _sm=null,_smk="";function existencia(c){const k=ncOk().length+":"+notasCred.length+":"+(notasCred.at(-1)?.id||"")+"|"+invDocs.length+"|"+pedidos.length+"|"+(invDocs.at(-1)?.id||"")+(pedidos.at(-1)?.id||"")+"|"+(typeof notasEnt!=="undefined"?notasEnt.length+":"+notasEnt.filter(n=>n.anulada).length+":"+(notasEnt.at(-1)?.editado||notasEnt.at(-1)?.id||""):"");if(k!==_smk||!_sm){_sm=stockMap();_smk=k;}return _sm[String(c)]||0;}
 function stockFresh(){_sm=null;}
 function renderInv(){
   if(sec!=="inv")return;stockFresh();
@@ -4085,7 +4088,7 @@ function neDesde(o,btn){if(ne.items.length&&!btn.dataset.ok){btn.dataset.ok=1;bt
 function neCliDatos(o){const c=cliMaestro(o.cliente,o.rif)||{};return {rif:o.rif||c.rif||"",dir:o.direccion||c.direccionEntrega||c.direccion||"",tel:o.telefono||c.telefonos||""};}
 function neHTML(o){const logo=$(".logo")?.src||"";const cd=neCliDatos(o);const conD=o.items.some(i=>descDe(i)>0);const u=o.items.reduce((s,i)=>s+(Number(i.cantidad)||0),0);const nc=conD?6:5;
   return `<div class="hojaDoc"><div class="phead"><div style="display:flex;gap:12px;align-items:center">${logo?`<img src="${logo}" alt="">`:""}<div><div style="font-size:15px;font-weight:700">DISTRIBUIDORA BELIDAI 18, C.A.</div><div>RIF J-50222387-8</div></div></div>
-    <div style="text-align:right"><div style="font-size:13px;font-weight:700">GUÍA DE DESPACHO</div><div class="mono" style="font-size:14px;font-weight:700">N° ${esc(o.numero)}</div><div>Fecha: ${fFecha(o.fecha||hoy())}</div>${o.vence?`<div>Vence: ${fFecha(o.vence)}</div>`:""}</div></div>
+    <div style="text-align:right"><div style="font-size:13px;font-weight:700">GUÍA DE DESPACHO</div><div class="mono" style="font-size:14px;font-weight:700">N° ${esc(o.numero)}</div>${o.anulada?`<div style="display:inline-block;margin:3px 0;padding:2px 10px;border:2px solid #b91c1c;color:#b91c1c;font-weight:800;letter-spacing:.08em">ANULADA</div>`:""}<div>Fecha: ${fFecha(o.fecha||hoy())}</div>${o.vence?`<div>Vence: ${fFecha(o.vence)}</div>`:""}</div></div>
     <div class="meta"><div><b>Cliente:</b> ${esc(o.cliente||"—")}</div><div><b>RIF / C.I.:</b> ${cd.rif?esc(fmtRif(cd.rif)):"—"}</div>${cd.dir?`<div style="grid-column:1/-1"><b>Dirección:</b> ${esc(cd.dir)}</div>`:""}${cd.tel?`<div><b>Teléfono:</b> ${esc(cd.tel)}</div>`:""}${o.vendedor?`<div><b>Vendedor:</b> ${esc(o.vendedor)}</div>`:""}${o.notas?`<div style="grid-column:1/-1"><b>Condiciones:</b> ${esc(o.notas)}</div>`:""}</div>
     <table><thead><tr><th class="c">#</th><th>Referencia</th><th>Descripción</th><th class="c">Cant.</th><th class="r">Precio c/u</th>${conD?'<th class="c">Desc.</th>':""}<th class="r">Total</th></tr></thead><tbody>
     ${o.items.map((it,i)=>`<tr><td class="c">${i+1}</td><td class="mono">${esc(it.referencia||it.codigo)}</td><td>${esc(it.descripcion)}</td><td class="c"><b>${Number(it.cantidad)||0}</b></td><td class="r">${fmt(it.precio)}</td>${conD?`<td class="c">${descDe(it)?descTxt(it):"—"}</td>`:""}<td class="r">${fmt(subDe(it))}</td></tr>`).join("")}
@@ -4099,7 +4102,7 @@ function nePDF(J,o){const cd=neCliDatos(o);const conD=o.items.some(i=>descDe(i)>
   const d=new J({unit:"mm",format:"a4"}),W=210,H=297,M=14,X1=W-M;let y=M;const logo=$(".logo")?.src||"";
   if(logo){try{d.addImage(logo,"PNG",M,y,30,16);}catch(e){}}const tx=logo?M+34:M;
   d.setFont("helvetica","bold");d.setFontSize(13);d.text("DISTRIBUIDORA BELIDAI 18, C.A.",tx,y+6);d.setFont("helvetica","normal");d.setFontSize(10);d.text("RIF J-50222387-8",tx,y+11);
-  d.setFont("helvetica","bold");d.setFontSize(12);d.text("GUÍA DE DESPACHO",X1,y+5,{align:"right"});d.setFont("courier","bold");d.setFontSize(13);d.text("N° "+o.numero,X1,y+11,{align:"right"});
+  d.setFont("helvetica","bold");d.setFontSize(12);d.text("GUÍA DE DESPACHO",X1,y+5,{align:"right"});d.setFont("courier","bold");d.setFontSize(13);d.text("N° "+o.numero,X1,y+11,{align:"right"});if(o.anulada){d.saveGraphicsState?.();d.setTextColor(185,28,28);d.setFont("helvetica","bold");d.setFontSize(48);d.text("ANULADA",105,150,{align:"center",angle:30});d.setTextColor(0,0,0);d.setFont("courier","bold");d.setFontSize(13);}
   d.setFont("helvetica","normal");d.setFontSize(10);d.text("Fecha: "+fFecha(o.fecha||hoy()),X1,y+16,{align:"right"});if(o.vence)d.text("Vence: "+fFecha(o.vence),X1,y+21,{align:"right"});
   y+=o.vence?25:20;d.setLineWidth(.6);d.line(M,y,X1,y);y+=6;d.setFontSize(9.5);
   const campo=(lab,val,x,w)=>{d.setFont("helvetica","bold");d.text(lab,x,y);const lw=d.getTextWidth(lab)+1.5;d.setFont("helvetica","normal");const ls=d.splitTextToSize(String(val),w-lw);d.text(ls,x+lw,y);return ls.length;};
@@ -4134,19 +4137,41 @@ async function descargarNe(o,msgEl){const say=(t,c)=>{msgEl.hidden=false;msgEl.c
   try{const J=await cargarJsPDF();await dl.save({filename:nombre+".pdf",data:nePDF(J,o)});say("✓ PDF guardado. Ábrelo para mandarlo por WhatsApp o imprimirlo.","ok");}
   catch(e){say("No se pudo preparar el PDF. Usa Imprimir o intenta de nuevo.","err");}}
 function verNeHoja(o,guardada){const f=guardada?facturas.find(x=>x.id==="p"+o.id):null;const sd=f?saldos().find(x=>x.id===f.id):null;
-  panel(`<div class="ph"><div><div class="eyebrow">${guardada?"Nota de entrega · "+fFecha(o.fecha):"Vista previa"}</div><h2>N° ${esc(o.numero)}</h2><div class="note">${esc(o.cliente||"Sin cliente")} · ${fmt(neTotal(o))}${sd?` · ${sd.estado==="pagada"?'<b style="color:var(--ok)">pagada</b>':`debe <b style="color:var(--bad)">${fmt(sd.saldo)}</b>`}`:""}</div></div><button class="ghost" type="button" onclick="cerrar()" aria-label="Cerrar">✕</button></div>
-  <div class="toolbar"><button class="primary" type="button" id="nvPdf">Descargar PDF</button><button type="button" id="nvPrint">Imprimir</button>${guardada?`<button type="button" id="nvEdit">Abrir para cambiar</button>${f?'<button type="button" id="nvCta">Ver en cuentas por cobrar</button>':""}`:""}</div>
+  panel(`<div class="ph"><div><div class="eyebrow">${guardada?"Nota de entrega · "+fFecha(o.fecha):"Vista previa"}</div><h2>N° ${esc(o.numero)}</h2><div class="note">${esc(o.cliente||"Sin cliente")} · ${fmt(neTotal(o))}${o.anulada?` · <b style="color:var(--bad)">ANULADA</b>`:""}${sd?` · ${sd.estado==="pagada"?'<b style="color:var(--ok)">pagada</b>':`debe <b style="color:var(--bad)">${fmt(sd.saldo)}</b>`}`:""}</div></div><button class="ghost" type="button" onclick="cerrar()" aria-label="Cerrar">✕</button></div>
+  <div class="toolbar"><button class="primary" type="button" id="nvPdf">Descargar PDF</button><button type="button" id="nvPrint">Imprimir</button>${guardada&&!o.anulada?`<button type="button" id="nvEdit">Abrir para cambiar</button>${f?'<button type="button" id="nvCta">Ver en cuentas por cobrar</button>':""}`:""}</div>
+  ${o.anulada?`<div class="status" style="background:#fde8e8;color:#8a1c1c"><span>Nota <b>anulada</b> el ${fFecha(o.anuladaFecha)}${o.anuladaPor?" por "+esc(o.anuladaPor):""}${o.anuladaMotivo?" · Motivo: "+esc(o.anuladaMotivo):""}. Ya no está en cuentas por cobrar y su mercancía volvió al inventario.</span></div>`:""}
   <div id="nvMsg" class="status" hidden></div><div class="hojaWrap">${neHTML(o)}</div>
-  ${guardada?`<div><button class="danger" type="button" id="nvDel">Borrar esta nota</button></div>`:""}`);
+  ${guardada&&canWrite&&!esVendedor()?`<div class="toolbar" style="margin:0">${o.anulada?(esDueno?'<button type="button" id="nvDesanular">Quitar la anulación</button>':""):'<button class="danger" type="button" id="nvAnular">🚫 Anular nota</button>'}<span class="spacer"></span>${esDueno?'<button class="danger" type="button" id="nvDel">Borrar esta nota</button>':""}</div><div id="nvAnBox"></div>`:""}`);
   $(".panel").style.width="min(860px,100%)";
   $("#nvPdf").onclick=()=>descargarNe(o,$("#nvMsg"));$("#nvPrint").onclick=()=>{$("#printArea").innerHTML=neHTML(o);try{window.print();}catch(e){}};
   if(!guardada)return;
   $("#nvCta")&&($("#nvCta").onclick=()=>abrirDetalle(f.id));
+  $("#nvAnular")&&($("#nvAnular").onclick=()=>{const fid="p"+o.id;
+    const ab=abonos.filter(a=>a.facturaId===fid),nc=notasCred.filter(c=>c.facturaId===fid&&c.estado!=="rechazada"),pv=(typeof pagosVend!=="undefined"?pagosVend:[]).filter(p=>p.facturaId===fid&&p.estado==="pendiente");
+    const box=$("#nvAnBox");
+    if(ab.length||nc.length||pv.length){box.innerHTML=`<div class="status err">No se puede anular: tiene ${[ab.length?ab.length+" abono"+(ab.length>1?"s":""):"",nc.length?nc.length+" nota"+(nc.length>1?"s":"")+" de crédito":"",pv.length?pv.length+" pago"+(pv.length>1?"s":"")+" por aprobar":""].filter(Boolean).join(", ")}. ${esDueno?"Quítalos primero en cuentas por cobrar.":"Pídele al dueño que los revise."}</div>`;return;}
+    box.innerHTML=`<div class="card" style="display:grid;gap:8px;margin-top:8px"><b>Anular la nota N° ${esc(o.numero)}</b><div class="note">Sale de cuentas por cobrar y las ${(o.items||[]).reduce((t,i)=>t+(Number(i.cantidad)||0),0).toLocaleString("es-VE")} piezas vuelven al inventario. La nota queda guardada marcada como ANULADA y su número no se vuelve a usar.</div>
+      <label class="f">Motivo<input id="nvAnMot" autocomplete="off" placeholder="Ej: el cliente no la recibió, se hizo dos veces, error en precios"></label>
+      <div class="toolbar" style="margin:0"><span class="spacer"></span><button type="button" onclick="document.getElementById('nvAnBox').innerHTML=''">Cancelar</button><button class="danger" type="button" id="nvAnOk">Sí, anular</button></div><div id="nvAnErr" class="status err" hidden></div></div>`;
+    $("#nvAnMot").focus();
+    $("#nvAnOk").onclick=async()=>{const mot=$("#nvAnMot").value.trim();if(!mot){$("#nvAnErr").textContent="Escribe el motivo.";$("#nvAnErr").hidden=false;return;}
+      const b=$("#nvAnOk");b.disabled=true;b.textContent="Anulando…";
+      const quien=String(window.PERFIL?.email||"").split("@")[0].trim();
+      const marca={anulada:true,anuladaFecha:hoy(),anuladaPor:quien,anuladaMotivo:mot,anuladaEl:Date.now()};
+      try{await db.doc("notas/"+o.id).update({...marca,editado:Date.now()});
+        try{await db.doc("facturas/"+fid).update(marca);}catch(e){if(e?.code!=="not-found")throw e;}
+        stockFresh();verNeHoja({...o,...marca},true);}
+      catch(e){console.error(e);b.disabled=false;b.textContent="Sí, anular";$("#nvAnErr").textContent="No se pudo anular. Revisa la conexión e intenta de nuevo.";$("#nvAnErr").hidden=false;}};});
+  $("#nvDesanular")&&($("#nvDesanular").onclick=async()=>{const b=$("#nvDesanular");if(!b.dataset.ok){b.dataset.ok=1;b.textContent="Toca otra vez: vuelve a cuentas por cobrar y descuenta el inventario";return;}
+    const quitar={anulada:false,anuladaFecha:"",anuladaPor:"",anuladaMotivo:""};
+    try{await db.doc("notas/"+o.id).update({...quitar,editado:Date.now()});try{await db.doc("facturas/p"+o.id).update(quitar);}catch(e){if(e?.code!=="not-found")throw e;}stockFresh();verNeHoja({...o,...quitar},true);}
+    catch(e){b.textContent="No se pudo. Intenta de nuevo.";}});
+  if(o.anulada)return;
   $("#nvEdit").onclick=()=>{ne={...neVacia(),...o,items:(o.items||[]).map(i=>({...i})),editando:o.id,_venceManual:true};delete ne.id;cargarCamposNe();guardarNe();cerrar();ir("ne");abrirNeTab("nueva");neMsg(`Estás cambiando la nota <b>${esc(o.numero)}</b>. Al guardar se actualiza también en cuentas por cobrar (los abonos se conservan).`,"");};
-  $("#nvDel").onclick=async()=>{const b=$("#nvDel");const ab=f?abonos.filter(a=>a.facturaId===f.id):[];
+  $("#nvDel")&&($("#nvDel").onclick=async()=>{const b=$("#nvDel");const ab=f?abonos.filter(a=>a.facturaId===f.id):[];
     if(ab.length){b.textContent="Tiene abonos registrados: bórralos primero en cuentas por cobrar";return;}
     if(!b.dataset.ok){b.dataset.ok=1;b.textContent="Toca otra vez para borrar (también sale de cuentas por cobrar)";return;}
-    try{await db.doc("notas/"+o.id).delete();if(f)await db.doc("facturas/"+f.id).delete();cerrar();}catch(e){b.textContent="No se pudo borrar";}};}
+    try{await db.doc("notas/"+o.id).delete();if(f)await db.doc("facturas/"+f.id).delete();cerrar();}catch(e){b.textContent="No se pudo borrar";}});}
 $("#neVer").onclick=()=>{if(!ne.items.length)return neMsg("Agrega productos a la nota primero.","err");verNeHoja({...ne,numero:ne.numero||"—"},false);};
 $("#neGuardar").onclick=async()=>{const b=$("#neGuardar");
   const numero=String(ne.numero||"").trim(),id=neIdDe(numero);
@@ -4178,7 +4203,7 @@ function pintarNeLista(){const el=$("#neLista");if(!loadedNe){el.innerHTML='<div
   if(!notasEnt.length){el.innerHTML='<div class="list"><div class="empty"><strong>Todavía no hay notas de entrega</strong><span>Las que guardes aparecen aquí para descargarlas otra vez o corregirlas.</span></div></div>';return;}
   const q=nomK($("#neQ").value);const S={};for(const f of saldos())S[f.id]=f;
   const list=[...notasEnt].filter(n=>!q||nomK(n.cliente).includes(q)||nomK(n.numero).includes(q)).sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha))||(b.creado||0)-(a.creado||0));
-  el.innerHTML=`<div class="list">${list.map(n=>{const f=S["p"+n.id];return `<button class="row" type="button" data-n="${esc(n.id)}" style="grid-template-columns:minmax(0,1fr) auto"><span style="min-width:0"><div class="cl">N° ${esc(n.numero)} · ${esc(n.cliente||"Sin cliente")}</div><div class="sub">${fFecha(n.fecha)} · ${(n.items||[]).length} productos${n.iva?" · con IVA":""}${n.vendedor?" · "+esc(n.vendedor):""}</div></span><span style="text-align:right"><div class="num" style="font-weight:600">${fmt(n.total??neTotal(n))}</div>${f?`<span class="pill ${f.estado==="pagada"?"p-pag":f.estado==="parcial"?"p-parc":"p-pend"}">${f.estado==="pagada"?"Pagada":f.estado==="parcial"?"Abonada":"Pendiente"}</span>`:""}</span></button>`;}).join("")||'<div class="empty">Ninguna nota coincide.</div>'}</div>`;
+  el.innerHTML=`<div class="list">${list.map(n=>{const f=S["p"+n.id];return `<button class="row" type="button" data-n="${esc(n.id)}" style="grid-template-columns:minmax(0,1fr) auto"><span style="min-width:0"><div class="cl">N° ${esc(n.numero)} · ${esc(n.cliente||"Sin cliente")}</div><div class="sub">${fFecha(n.fecha)} · ${(n.items||[]).length} productos${n.iva?" · con IVA":""}${n.vendedor?" · "+esc(n.vendedor):""}</div></span><span style="text-align:right"><div class="num" style="font-weight:600${n.anulada?";text-decoration:line-through;opacity:.6":""}">${fmt(n.total??neTotal(n))}</div>${n.anulada?`<span class="pill p-pend" style="background:#fde8e8;color:#b91c1c">Anulada</span>`:f?`<span class="pill ${f.estado==="pagada"?"p-pag":f.estado==="parcial"?"p-parc":"p-pend"}">${f.estado==="pagada"?"Pagada":f.estado==="parcial"?"Abonada":"Pendiente"}</span>`:""}</span></button>`;}).join("")||'<div class="empty">Ninguna nota coincide.</div>'}</div>`;
   el.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>verNeHoja(notasEnt.find(x=>x.id===b.dataset.n),true));}
 $("#neQ").oninput=pintarNeLista;
 
@@ -4597,7 +4622,7 @@ function banner(t){const b=$("#banner");b.textContent=t;b.hidden=!t;}
   db.collection("cotizaciones").onSnapshot(s=>{cotizaciones=s.docs.map(d=>({id:d.id,...d.data()}));loadedCot=true;renderCot();},()=>{loadedCot=true;renderCot();});
   db.doc("config/reposicion").onSnapshot(s=>{repoCfg={marcas:{},...(s.exists?s.data():{})};renderInv();},()=>{});
   db.doc("config/pedidos").onSnapshot(s=>{if(s.exists)cfgPed={prefijo:"P-",inicio:1,...s.data()};renderPed(true);},()=>{});
-  db.collection("facturas").onSnapshot(s=>{facturas=s.docs.map(d=>({id:d.id,...d.data()}));_nr=null;if(!s.metadata.fromCache){clearTimeout(timer);banner("");}loadedF=true;render();programarCuentas();if(detId&&$("#fAbono,#delF,.totals"))renderDetalle(false);},onErr);
+  db.collection("facturas").onSnapshot(s=>{facturas=s.docs.map(d=>({id:d.id,...d.data()})).filter(f=>!f.anulada);_nr=null;if(!s.metadata.fromCache){clearTimeout(timer);banner("");}loadedF=true;render();programarCuentas();if(detId&&$("#fAbono,#delF,.totals"))renderDetalle(false);},onErr);
   {$("#btnNC").hidden=!canWrite||esVendedor();db.collection("notasCredito").onSnapshot(s=>{notasCred=s.docs.map(d=>({id:d.id,...d.data()}));{const n=notasCred.filter(c=>c.estado==="pendiente").length;$("#btnNC").innerHTML=`Notas de crédito${n&&esDueno?`<span class="badgeN">${n}</span>`:""}`;}render();programarCuentas();stockFresh();renderInv();programarPub();
     if(detId&&$(".totals"))renderDetalle(false);else if(cliK&&$(".mov")&&!$("#cpyTxt"))abrirCliente(cliK);else if($("#ncLista"))pintarNCLista();},()=>{});}
   db.collection("ofertas").onSnapshot(s=>{ofertas=s.docs.map(d=>({id:d.id,...d.data()}));if(sec==="ofe")pintarOfertas();programarPub();if(neTab!=="guardadas"&&!document.activeElement?.closest("#neItems"))pintarNe();},()=>{});
