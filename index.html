@@ -1676,7 +1676,8 @@ $("#btnNueva").onclick=abrirNueva;$("#btnProfit").onclick=abrirProfit;
 
 /* ---------- Ver / ocultar saldo ---------- */
 let verSaldo=false;
-function priv(n){return verSaldo?fmt(n):"$ ••••••";}
+/* Los totales (deuda total, cobrado del mes, vencido) solo los ve el dueño */
+function priv(n){return verSaldo&&esDueno?fmt(n):"$ ••••••";}
 document.querySelectorAll("[data-eye]").forEach(x=>x.onclick=()=>{verSaldo=!verSaldo;document.querySelectorAll("[data-eye]").forEach(b=>{b.setAttribute("aria-pressed",String(verSaldo));b.querySelector("span").textContent=verSaldo?"Ocultar":"Ver";});render();});
 
 /* ---------- Menú y secciones ---------- */
@@ -2197,8 +2198,8 @@ function corteHTML(c,o){const logo=$(".logo")?.src||"",h=hoy(),td="padding:4px 5
     <div style="text-align:right"><div style="font-size:14px;font-weight:700">CORTE DE CUENTAS POR COBRAR</div><div>Notas del <b>${fFecha(c.desde)}</b> al <b>${fFecha(c.hasta)}</b></div><div>${c.vend?"Vendedor: <b>"+esc(c.vend)+"</b> · ":""}${est} · Saldos al ${fFecha(h)}</div></div></div>
     <table style="width:100%;border-collapse:collapse;margin-top:12px;font-size:11px"><thead><tr style="background:#ececec"><th style="text-align:left;${td}">Fecha</th><th style="text-align:left;${td}">Nota</th><th style="text-align:left;${td}">Cliente</th>${c.vend?"":`<th style="text-align:left;${td}">Vendedor</th>`}<th style="text-align:left;${td}">Vence</th><th style="text-align:right;${td}">Monto</th><th style="text-align:right;${td}">Abonado</th><th style="text-align:right;${td}">Saldo</th></tr></thead><tbody>
     ${o.l.map(f=>{const ve=venceDe(f),venc=f.saldo>0&&ve&&ve<h;return `<tr style="border-bottom:1px solid #ddd"><td style="${td};white-space:nowrap">${fFecha(f.fecha)}</td><td style="${td}">${esc(f.numero||"—")}</td><td style="${td}">${esc(f.cliente||"")}</td>${c.vend?"":`<td style="${td}">${esc(f.vendedor||"—")}</td>`}<td style="${td};white-space:nowrap${venc?";color:#b91c1c;font-weight:700":""}">${ve?fFecha(ve):"—"}</td><td style="text-align:right;${td}">${fmt(f.montoUSD)}</td><td style="text-align:right;${td}">${fmt(f.abonado)}</td><td style="text-align:right;${td};font-weight:700">${fmt(f.saldo)}</td></tr>`;}).join("")}
-    <tr style="border-top:2px solid #333"><td colspan="${c.vend?4:5}" style="${td}"><b>TOTAL</b> · ${o.l.length} nota${o.l.length!==1?"s":""} · ${o.clientes} cliente${o.clientes!==1?"s":""}</td><td style="text-align:right;${td}"><b>${fmt(o.monto)}</b></td><td style="text-align:right;${td}"><b>${fmt(o.abonado)}</b></td><td style="text-align:right;${td}"><b>${fmt(o.saldo)}</b></td></tr></tbody></table>
-    ${o.vencido>0?`<p style="margin:8px 0 0;text-align:right">De ese saldo, <b style="color:#b91c1c">${fmt(o.vencido)}</b> está vencido.</p>`:""}</div>`;}
+    <tr style="border-top:2px solid #333"><td colspan="${c.vend?4:5}" style="${td}"><b>TOTAL</b> · ${o.l.length} nota${o.l.length!==1?"s":""} · ${o.clientes} cliente${o.clientes!==1?"s":""}</td>${esDueno?`<td style="text-align:right;${td}"><b>${fmt(o.monto)}</b></td><td style="text-align:right;${td}"><b>${fmt(o.abonado)}</b></td><td style="text-align:right;${td}"><b>${fmt(o.saldo)}</b></td>`:`<td colspan="3"></td>`}</tr></tbody></table>
+    ${esDueno&&o.vencido>0?`<p style="margin:8px 0 0;text-align:right">De ese saldo, <b style="color:#b91c1c">${fmt(o.vencido)}</b> está vencido.</p>`:""}</div>`;}
 function abrirCorte(){if(!loadedF)return;const d=new Date(hoy()+"T00:00:00");
   const c={desde:hoy().slice(0,8)+"01",hasta:hoy(),vend:$("#fVend").value||"",estado:"todas"};
   const vends=[...new Set(facturas.map(f=>String(f.vendedor||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"es"));
@@ -2212,7 +2213,7 @@ function abrirCorte(){if(!loadedF)return;const d=new Date(hoy()+"T00:00:00");
     <div class="toolbar"><span class="spacer"></span><button class="primary" type="button" id="coPrint">🖨 Imprimir / PDF</button></div>`);
   $(".panel").style.width="min(900px,100%)";
   const pinta=()=>{const o=corteDatos(c);
-    $("#coRes").innerHTML=`<div class="summary" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:10px 0"><div><span class="eyebrow">Vendido</span><span class="mid num">${fmt(o.monto)}</span><span class="note">${o.l.length} nota${o.l.length!==1?"s":""} · ${o.clientes} cliente${o.clientes!==1?"s":""}</span></div><div><span class="eyebrow">Abonado</span><span class="mid num">${fmt(o.abonado)}</span></div><div><span class="eyebrow">Por cobrar</span><span class="mid num">${fmt(o.saldo)}</span></div><div><span class="eyebrow">Vencido</span><span class="mid num"${o.vencido>0?' style="color:var(--bad)"':""}>${fmt(o.vencido)}</span></div></div>
+    $("#coRes").innerHTML=(esDueno?`<div class="summary" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:10px 0"><div><span class="eyebrow">Vendido</span><span class="mid num">${fmt(o.monto)}</span><span class="note">${o.l.length} nota${o.l.length!==1?"s":""} · ${o.clientes} cliente${o.clientes!==1?"s":""}</span></div><div><span class="eyebrow">Abonado</span><span class="mid num">${fmt(o.abonado)}</span></div><div><span class="eyebrow">Por cobrar</span><span class="mid num">${fmt(o.saldo)}</span></div><div><span class="eyebrow">Vencido</span><span class="mid num"${o.vencido>0?' style="color:var(--bad)"':""}>${fmt(o.vencido)}</span></div></div>`:`<p class="note" style="margin:10px 0">${o.l.length} nota${o.l.length!==1?"s":""} · ${o.clientes} cliente${o.clientes!==1?"s":""}</p>`)+`
       ${o.l.length?`<div class="hojaWrap">${corteHTML(c,o)}</div>`:'<div class="list"><div class="empty">No hay notas en ese rango.</div></div>'}`;};
   const setR=(a,b)=>{c.desde=a;c.hasta=b;$("#coD").value=a;$("#coH").value=b;pinta();};
   document.querySelectorAll("[data-cr]").forEach(b=>b.onclick=()=>{const y=d.getFullYear(),m=d.getMonth();
@@ -4546,6 +4547,7 @@ function banner(t){const b=$("#banner");b.textContent=t;b.hidden=!t;}
   if(!db){banner("No se pudo conectar con la base de datos. Recarga la página.");loadedF=true;render();return;}
   try{const c=user?.can?await user.can("data.write"):null;if(c===false){canWrite=false;$("#btnNueva").hidden=true;$("#btnProfit").hidden=true;}}catch(e){}
   try{esDueno=user?await user.isOwner():true;}catch(e){esDueno=true;}
+  if(!esDueno){verSaldo=false;document.querySelectorAll("[data-eye]").forEach(b=>b.hidden=true);}
   if(esVendedor()){canWrite=false;$("#btnNueva").hidden=true;$("#btnProfit").hidden=true;
     document.querySelectorAll(".side [data-sec]").forEach(b=>b.hidden=!["mv","precios"].includes(b.dataset.sec));ir("mv");}
   else if(esDueno){iniciarProv();$("#lpPubVend").hidden=false;_pubOn=true;$("#btnTasa").hidden=false;$('.side [data-sec="ofe"]').hidden=false;try{if(localStorage.getItem("db18.sec")==="ofe")ir("ofe");}catch(e){}}
