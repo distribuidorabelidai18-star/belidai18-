@@ -4429,6 +4429,7 @@ $("#lpPdf").onclick=()=>{
       <div id="enLista" style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px 10px"></div></div>
     <label class="chk"><input type="checkbox" id="enPrecios" checked> Con precios</label>
     <label class="chk"><input type="checkbox" id="enFotos" checked> Con fotos de los productos</label>
+    <label class="chk"><input type="checkbox" id="enSoloInv"> <b>Solo enviar lo que tiene inventario</b> (deja fuera los agotados)</label>
     <label class="chk"><input type="checkbox" id="enInv"> Mostrar cuánto hay disponible</label>
     <div class="note" id="enCuenta"></div>
   </div>
@@ -4438,6 +4439,7 @@ $("#lpPdf").onclick=()=>{
   <p class="note" style="margin:0">El <b>PDF</b> se ve mejor y lleva las fotos: descárgalo y compártelo por WhatsApp o correo. El <b>texto</b> sirve para pegarlo directo en un chat; "Abrir en WhatsApp" te deja escoger el contacto.</p>`);
   $(".panel").style.width="min(700px,100%)";
   const modo=()=>document.querySelector('input[name="enModo"]:checked').value;
+  const lista=()=>{const l=lpListaElegida(modo());return $("#enSoloInv").checked?l.filter(p=>existencia(p.codigo)>0):l;};
   const opts=()=>({cliente:$("#enCli").value.trim(),validez:$("#enVal").value,fotos:$("#enFotos").checked,inv:$("#enInv").checked,precios:$("#enPrecios").checked});
   const msg=(t,c)=>{const m=$("#enMsg");m.hidden=!t;m.className="status "+(c||"");m.innerHTML=t||"";};
   const pintaSel=()=>{const q=$("#enQ").value.trim().toLowerCase();
@@ -4445,24 +4447,25 @@ $("#lpPdf").onclick=()=>{
       .sort(ordenMarca)
       .map(p=>`<label class="chk" style="display:flex;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)"><input type="checkbox" data-id="${esc(p.id)}" ${lpSel.has(p.id)?"checked":""}><span style="flex:1;min-width:0">${esc(p.descripcion)} <span class="sub">${esc(p.referencia||p.codigo)}</span></span><b style="font-family:var(--f-mono)">${fmt(p.precio)}</b></label>`).join("")||'<div class="empty">Ningún producto con precio coincide.</div>';
     $("#enLista").querySelectorAll("input[data-id]").forEach(c=>c.onchange=()=>{c.checked?lpSel.add(c.dataset.id):lpSel.delete(c.dataset.id);act();});};
-  const act=()=>{const l=lpListaElegida(modo());$("#enElegir").hidden=modo()!=="elegir";
-    $("#enCuenta").innerHTML=l.length?`Van <b>${l.length} producto${l.length>1?"s":""}</b>.`:'<span style="color:var(--bad)">No hay productos con precio para enviar.</span>';
+  const act=()=>{const l=lista();$("#enElegir").hidden=modo()!=="elegir";
+    const fuera=$("#enSoloInv").checked?lpListaElegida(modo()).length-l.length:0;
+    $("#enCuenta").innerHTML=l.length?`Van <b>${l.length} producto${l.length>1?"s":""}</b>.${fuera?` Se quedan fuera ${fuera} sin inventario.`:""}`:'<span style="color:var(--bad)">No hay productos con precio para enviar.</span>';
     ["enPdf","enCopiar","enVer"].forEach(id=>$("#"+id).disabled=!l.length);
     const txt=lpTextoWA(l,opts());const wa=$("#enWA");wa.href=l.length?"https://wa.me/?text="+encodeURIComponent(txt):"#";wa.style.pointerEvents=l.length?"":"none";wa.style.opacity=l.length?"":".5";
     if(!$("#enVista").hidden)$("#enHoja").innerHTML=l.length?lpHTML(l,opts()):'<div class="empty" style="padding:20px">No hay productos para mostrar.</div>';
     wa.title=txt.length>3500?"La lista es larga: si WhatsApp no la abre completa, usa Copiar texto o el PDF.":"";};
   document.querySelectorAll('input[name="enModo"]').forEach(r=>r.onchange=()=>{if(modo()==="elegir")pintaSel();act();});
-  ["enCli","enVal","enFotos","enInv","enPrecios"].forEach(id=>{$("#"+id).oninput=$("#"+id).onchange=act;});
+  ["enCli","enVal","enFotos","enInv","enPrecios","enSoloInv"].forEach(id=>{$("#"+id).oninput=$("#"+id).onchange=act;});
   $("#enQ").oninput=pintaSel;
   $("#enTodos").onclick=()=>{productos.filter(p=>Number(p.precio)>0).forEach(p=>lpSel.add(p.id));pintaSel();act();};
   $("#enNinguno").onclick=()=>{lpSel.clear();pintaSel();act();};
   act();
   $("#enVer").onclick=()=>{$("#enVista").hidden=false;act();$("#enVista").scrollIntoView({behavior:"smooth",block:"start"});};
   $("#enCerrarVista").onclick=()=>{$("#enVista").hidden=true;};
-  $("#enCopiar").onclick=async()=>{const txt=lpTextoWA(lpListaElegida(modo()),opts());
+  $("#enCopiar").onclick=async()=>{const txt=lpTextoWA(lista(),opts());
     try{await navigator.clipboard.writeText(txt);msg("✓ Texto copiado. Pégalo en el chat del cliente.","ok");}
     catch(e){msg(`No se pudo copiar solo. Selecciona el texto y cópialo:<textarea readonly style="width:100%;box-sizing:border-box;height:140px;margin-top:6px">${esc(txt)}</textarea>`,"err");}};
-  $("#enPdf").onclick=async()=>{const list=lpListaElegida(modo()),o=opts();
+  $("#enPdf").onclick=async()=>{const list=lista(),o=opts();
     const dl=await window.claude?.use?.("downloads").catch(()=>null);
     if(!dl)return msg("La descarga no está disponible.","err");
     const nombre=await pedirNombre(((o.precios!==false?"Lista de precios":"Catalogo")+(o.cliente?" "+o.cliente:" Belidai")+" "+hoy()).replace(/[\\/:*?"<>|]/g,"-"));if(nombre===null)return;
