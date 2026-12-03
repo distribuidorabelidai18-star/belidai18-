@@ -2925,16 +2925,22 @@ $("#comGuardar").onclick=async()=>{if(!uid)return;const b=$("#comGuardar");b.dis
   try{const t={};for(const [k,v] of Object.entries(comTasas))if(Number(v)>0)t[k]=Number(v);await provCol().doc("cfg-comisiones").set({tipo:"config",tasas:t});comDirty=false;$("#comMsg").textContent="✓ Porcentajes guardados";document.activeElement?.blur();renderCom();}
   catch(e){$("#comMsg").textContent="No se pudo guardar";}b.disabled=false;};
 /* Historial de comisiones pagadas: todas las veces que se le pagó a cada vendedor */
-function comHistHTML(l,v){const td="padding:4px 6px",logo=$(".logo")?.src||"",t=r2(l.reduce((x,d)=>x+(Number(d.monto)||0),0));
+/* Cobros (abonos) de un vendedor en un mes: las notas y clientes que forman su comisión */
+function comAbonosDe(v,m){const fv={};for(const f of facturas)fv[f.id]=f;
+  return abonos.filter(a=>(a.fecha||"").startsWith(m)&&((fv[a.facturaId]?.vendedor||"").trim()||"Sin vendedor")===v).sort((a,b)=>(a.fecha||"").localeCompare(b.fecha||""))
+    .map(a=>{const f=fv[a.facturaId]||{};return {fecha:a.fecha,numero:f.numero||"—",cliente:f.cliente||a.cliente||"",monto:Number(a.montoUSD)||0};});}
+function comHistHTML(l,v,det){const td="padding:4px 6px",logo=$(".logo")?.src||"",t=r2(l.reduce((x,d)=>x+(Number(d.monto)||0),0));
   return `<div class="hojaDoc"><div class="phead"><div style="display:flex;gap:12px;align-items:center">${logo?`<img src="${logo}" alt="">`:""}<div><div style="font-size:14px;font-weight:700">DISTRIBUIDORA BELIDAI 18, C.A.</div><div>RIF J-50222387-8</div></div></div>
     <div style="text-align:right"><div style="font-size:14px;font-weight:700">COMISIONES PAGADAS</div><div>${v?"Vendedor: <b>"+esc(v)+"</b>":"Todos los vendedores"}</div><div>Al ${fFecha(hoy())}</div></div></div>
     <table style="width:100%;border-collapse:collapse;margin-top:12px;font-size:11px"><thead><tr style="background:#ececec"><th style="text-align:left;${td}">Fecha de pago</th>${v?"":`<th style="text-align:left;${td}">Vendedor</th>`}<th style="text-align:left;${td}">Comisión de</th><th style="text-align:right;${td}">Cobrado</th><th style="text-align:right;${td}">%</th><th style="text-align:right;${td}">Comisión</th><th style="text-align:right;${td}">Pagado</th><th style="text-align:left;${td}">Nota</th></tr></thead><tbody>
-    ${l.map(d=>`<tr style="border-bottom:1px solid #ddd"><td style="${td};white-space:nowrap">${fFecha(d.fecha)}</td>${v?"":`<td style="${td}">${esc(d.vendedor||"")}</td>`}<td style="${td};white-space:nowrap">${esc(mesLabel(d.mes))}</td><td style="text-align:right;${td}">${fmt(d.cobrado||0)}</td><td style="text-align:right;${td}">${String(d.pct??"").replace(".",",")}</td><td style="text-align:right;${td}">${fmt(d.comision||0)}</td><td style="text-align:right;${td};font-weight:700">${fmt(d.monto||0)}</td><td style="${td}">${esc(d.nota||"")}</td></tr>`).join("")}
+    ${l.map(d=>`<tr style="border-bottom:1px solid #ddd"><td style="${td};white-space:nowrap">${fFecha(d.fecha)}</td>${v?"":`<td style="${td}">${esc(d.vendedor||"")}</td>`}<td style="${td};white-space:nowrap">${esc(mesLabel(d.mes))}</td><td style="text-align:right;${td}">${fmt(d.cobrado||0)}</td><td style="text-align:right;${td}">${String(d.pct??"").replace(".",",")}</td><td style="text-align:right;${td}">${fmt(d.comision||0)}</td><td style="text-align:right;${td};font-weight:700">${fmt(d.monto||0)}</td><td style="${td}">${esc(d.nota||"")}</td></tr>${det?(()=>{const ab=comAbonosDe(d.vendedor,d.mes),p=Number(d.pct)||0,nc=v?7:8;
+      return `<tr><td colspan="${nc}" style="padding:2px 6px 10px 22px;background:#fafafa">${ab.length?`<table style="width:100%;border-collapse:collapse;font-size:10px"><thead><tr style="color:#555"><th style="text-align:left;padding:2px 4px">Fecha cobro</th><th style="text-align:left;padding:2px 4px">Nota</th><th style="text-align:left;padding:2px 4px">Cliente</th><th style="text-align:right;padding:2px 4px">Cobrado</th><th style="text-align:right;padding:2px 4px">Comisión</th></tr></thead><tbody>${ab.map(a=>`<tr style="border-top:1px dotted #ccc"><td style="padding:2px 4px;white-space:nowrap">${fFecha(a.fecha)}</td><td style="padding:2px 4px">${esc(a.numero)}</td><td style="padding:2px 4px">${esc(a.cliente)}</td><td style="text-align:right;padding:2px 4px">${fmt(a.monto)}</td><td style="text-align:right;padding:2px 4px">${fmt(r2(a.monto*p/100))}</td></tr>`).join("")}</tbody></table>`:`<span style="color:#777">No encontré los cobros de ese mes (pudieron borrarse).</span>`}</td></tr>`;})():""}`).join("")}
     <tr style="border-top:2px solid #333"><td colspan="${v?5:6}" style="${td}"><b>TOTAL PAGADO</b> · ${l.length} pago${l.length!==1?"s":""}</td><td style="text-align:right;${td}"><b>${fmt(t)}</b></td><td></td></tr></tbody></table></div>`;}
-function abrirComHist(){if(!uid)return;let v="";
+function abrirComHist(){if(!uid)return;let v="",det=false;
   const vends=[...new Set(comPagos.map(d=>d.vendedor).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"es"));
   panel(`<div class="ph"><div><div class="eyebrow">Vendedores · Comisiones</div><h2>Historial de comisiones pagadas</h2><div class="note">Todas las veces que se le pagó comisión a cada vendedor, de la más reciente a la más vieja.</div></div><button class="ghost" type="button" onclick="cerrar()" aria-label="Cerrar">✕</button></div>
-    <label class="f">Vendedor<select id="chV"><option value="">Todos</option>${vends.map(x=>`<option>${esc(x)}</option>`).join("")}</select></label>
+    <div class="grid2" style="align-items:end"><label class="f">Vendedor<select id="chV"><option value="">Todos</option>${vends.map(x=>`<option>${esc(x)}</option>`).join("")}</select></label>
+    <label class="neIva" style="margin-bottom:10px"><input type="checkbox" id="chDet"> Mostrar las notas y clientes de cada pago</label></div>
     <div id="chRes"></div>
     <div class="toolbar"><span class="spacer"></span><button class="primary" type="button" id="chPrint">🖨 Imprimir / PDF</button></div>`);
   $(".panel").style.width="min(900px,100%)";
@@ -2942,9 +2948,9 @@ function abrirComHist(){if(!uid)return;let v="";
   const pinta=()=>{const l=datos();if(!l.length){$("#chRes").innerHTML='<div class="list"><div class="empty">Todavía no hay pagos de comisión registrados'+(v?" para este vendedor":"")+'. Se registran desde el detalle de cada vendedor en Comisiones.</div></div>';$("#chPrint").hidden=true;return;}
     $("#chPrint").hidden=false;
     const porV={};for(const d of l){const k=d.vendedor||"—";porV[k]=r2((porV[k]||0)+(Number(d.monto)||0));}
-    $("#chRes").innerHTML=(v?"":`<div class="chips" style="margin:10px 0">${Object.entries(porV).sort((a,b)=>b[1]-a[1]).map(([k,t])=>`<span class="pill">${esc(k)}: <b>${fmt(t)}</b></span>`).join(" ")}</div>`)+`<div class="hojaWrap">${comHistHTML(l,v)}</div>`;};
-  $("#chV").onchange=e=>{v=e.target.value;pinta();};
-  $("#chPrint").onclick=()=>{const l=datos();if(!l.length)return;$("#printArea").innerHTML=comHistHTML(l,v);try{window.print();}catch(e){}};
+    $("#chRes").innerHTML=(v?"":`<div class="chips" style="margin:10px 0">${Object.entries(porV).sort((a,b)=>b[1]-a[1]).map(([k,t])=>`<span class="pill">${esc(k)}: <b>${fmt(t)}</b></span>`).join(" ")}</div>`)+`<div class="hojaWrap">${comHistHTML(l,v,det)}</div>`;};
+  $("#chV").onchange=e=>{v=e.target.value;pinta();};$("#chDet").onchange=e=>{det=e.target.checked;pinta();};
+  $("#chPrint").onclick=()=>{const l=datos();if(!l.length)return;$("#printArea").innerHTML=comHistHTML(l,v,det);try{window.print();}catch(e){}};
   pinta();}
 $("#comHist").onclick=abrirComHist;
 $("#comPdf").onclick=()=>{const rows=comDatos();guardarArchivo("Comisiones "+mesLabel(comMes),J=>{const s=pdfDoc(J,"COMISIONES DE VENDEDORES",[mesLabel(comMes)]);
