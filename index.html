@@ -706,7 +706,7 @@ body[data-rol="vendedor"] #cxcActions{display:none!important}
         <button type="button" class="eye" data-eye aria-pressed="false" aria-label="Mostrar u ocultar los montos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Ver</span></button></div>
       <p class="note" style="margin:0">Se calcula sobre lo <b>cobrado</b> en el mes (abonos registrados aquí), no sobre lo vendido. Escribe el porcentaje de cada vendedor y guárdalo. Solo tú ves esta parte.</p>
       <div id="comLista"></div>
-      <div class="toolbar"><span class="note" id="comMsg"></span><span class="spacer"></span><button type="button" id="comPdf">Reporte en PDF</button><button type="button" class="primary" id="comGuardar">Guardar porcentajes</button></div>
+      <div class="toolbar"><span class="note" id="comMsg"></span><span class="spacer"></span><button type="button" id="comHist">📜 Historial de pagos</button><button type="button" id="comPdf">Reporte en PDF</button><button type="button" class="primary" id="comGuardar">Guardar porcentajes</button></div>
       <div id="comPdfMsg" class="status" hidden></div>
     </section>
   </div>
@@ -2924,6 +2924,29 @@ $("#cmSig").onclick=()=>{const n=mesMas(comMes||hoy().slice(0,7),1);if(n<=hoy().
 $("#comGuardar").onclick=async()=>{if(!uid)return;const b=$("#comGuardar");b.disabled=true;
   try{const t={};for(const [k,v] of Object.entries(comTasas))if(Number(v)>0)t[k]=Number(v);await provCol().doc("cfg-comisiones").set({tipo:"config",tasas:t});comDirty=false;$("#comMsg").textContent="✓ Porcentajes guardados";document.activeElement?.blur();renderCom();}
   catch(e){$("#comMsg").textContent="No se pudo guardar";}b.disabled=false;};
+/* Historial de comisiones pagadas: todas las veces que se le pagó a cada vendedor */
+function comHistHTML(l,v){const td="padding:4px 6px",logo=$(".logo")?.src||"",t=r2(l.reduce((x,d)=>x+(Number(d.monto)||0),0));
+  return `<div class="hojaDoc"><div class="phead"><div style="display:flex;gap:12px;align-items:center">${logo?`<img src="${logo}" alt="">`:""}<div><div style="font-size:14px;font-weight:700">DISTRIBUIDORA BELIDAI 18, C.A.</div><div>RIF J-50222387-8</div></div></div>
+    <div style="text-align:right"><div style="font-size:14px;font-weight:700">COMISIONES PAGADAS</div><div>${v?"Vendedor: <b>"+esc(v)+"</b>":"Todos los vendedores"}</div><div>Al ${fFecha(hoy())}</div></div></div>
+    <table style="width:100%;border-collapse:collapse;margin-top:12px;font-size:11px"><thead><tr style="background:#ececec"><th style="text-align:left;${td}">Fecha de pago</th>${v?"":`<th style="text-align:left;${td}">Vendedor</th>`}<th style="text-align:left;${td}">Comisión de</th><th style="text-align:right;${td}">Cobrado</th><th style="text-align:right;${td}">%</th><th style="text-align:right;${td}">Comisión</th><th style="text-align:right;${td}">Pagado</th><th style="text-align:left;${td}">Nota</th></tr></thead><tbody>
+    ${l.map(d=>`<tr style="border-bottom:1px solid #ddd"><td style="${td};white-space:nowrap">${fFecha(d.fecha)}</td>${v?"":`<td style="${td}">${esc(d.vendedor||"")}</td>`}<td style="${td};white-space:nowrap">${esc(mesLabel(d.mes))}</td><td style="text-align:right;${td}">${fmt(d.cobrado||0)}</td><td style="text-align:right;${td}">${String(d.pct??"").replace(".",",")}</td><td style="text-align:right;${td}">${fmt(d.comision||0)}</td><td style="text-align:right;${td};font-weight:700">${fmt(d.monto||0)}</td><td style="${td}">${esc(d.nota||"")}</td></tr>`).join("")}
+    <tr style="border-top:2px solid #333"><td colspan="${v?5:6}" style="${td}"><b>TOTAL PAGADO</b> · ${l.length} pago${l.length!==1?"s":""}</td><td style="text-align:right;${td}"><b>${fmt(t)}</b></td><td></td></tr></tbody></table></div>`;}
+function abrirComHist(){if(!uid)return;let v="";
+  const vends=[...new Set(comPagos.map(d=>d.vendedor).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"es"));
+  panel(`<div class="ph"><div><div class="eyebrow">Vendedores · Comisiones</div><h2>Historial de comisiones pagadas</h2><div class="note">Todas las veces que se le pagó comisión a cada vendedor, de la más reciente a la más vieja.</div></div><button class="ghost" type="button" onclick="cerrar()" aria-label="Cerrar">✕</button></div>
+    <label class="f">Vendedor<select id="chV"><option value="">Todos</option>${vends.map(x=>`<option>${esc(x)}</option>`).join("")}</select></label>
+    <div id="chRes"></div>
+    <div class="toolbar"><span class="spacer"></span><button class="primary" type="button" id="chPrint">🖨 Imprimir / PDF</button></div>`);
+  $(".panel").style.width="min(900px,100%)";
+  const datos=()=>comPagos.filter(d=>!v||d.vendedor===v).sort((a,b)=>String(b.fecha||"").localeCompare(String(a.fecha||""))||String(b.mes||"").localeCompare(String(a.mes||""))||(b.creado||0)-(a.creado||0));
+  const pinta=()=>{const l=datos();if(!l.length){$("#chRes").innerHTML='<div class="list"><div class="empty">Todavía no hay pagos de comisión registrados'+(v?" para este vendedor":"")+'. Se registran desde el detalle de cada vendedor en Comisiones.</div></div>';$("#chPrint").hidden=true;return;}
+    $("#chPrint").hidden=false;
+    const porV={};for(const d of l){const k=d.vendedor||"—";porV[k]=r2((porV[k]||0)+(Number(d.monto)||0));}
+    $("#chRes").innerHTML=(v?"":`<div class="chips" style="margin:10px 0">${Object.entries(porV).sort((a,b)=>b[1]-a[1]).map(([k,t])=>`<span class="pill">${esc(k)}: <b>${fmt(t)}</b></span>`).join(" ")}</div>`)+`<div class="hojaWrap">${comHistHTML(l,v)}</div>`;};
+  $("#chV").onchange=e=>{v=e.target.value;pinta();};
+  $("#chPrint").onclick=()=>{const l=datos();if(!l.length)return;$("#printArea").innerHTML=comHistHTML(l,v);try{window.print();}catch(e){}};
+  pinta();}
+$("#comHist").onclick=abrirComHist;
 $("#comPdf").onclick=()=>{const rows=comDatos();guardarArchivo("Comisiones "+mesLabel(comMes),J=>{const s=pdfDoc(J,"COMISIONES DE VENDEDORES",[mesLabel(comMes)]);
   pdfTabla(s,[{t:"VENDEDOR"},{t:"% COMISIÓN",w:26,a:"right"},{t:"COBRADO EN EL MES",w:38,a:"right"},{t:"COMISIÓN",w:30,a:"right"},{t:"PAGO",w:30}],
     rows.map(r=>({v:[r.v,String(r.pct).replace(".",",")+" %",fmtP(r.cobrado),fmtP(r.com),r.pagado?"Pagada "+fFecha(r.pagado.fecha):(r.com>0?"Por pagar":"")]})).concat([{v:["Total","",fmtP(rows.reduce((x,r)=>x+r.cobrado,0)),fmtP(rows.reduce((x,r)=>x+r.com,0)),""],b:true}]));
