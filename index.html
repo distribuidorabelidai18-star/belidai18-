@@ -2972,6 +2972,21 @@ function stockMap(){const m={};const add=(c,n)=>{m[c]=(m[c]||0)+n;};
   for(const c of ncOk())if(c.inventario)for(const it of c.items||[])add(String(it.codigo),Number(it.cantidad)||0);return m;}
 let _sm=null,_smk="";function existencia(c){const k=ncOk().length+":"+notasCred.length+":"+(notasCred.at(-1)?.id||"")+"|"+invDocs.length+"|"+pedidos.length+"|"+(invDocs.at(-1)?.id||"")+(pedidos.at(-1)?.id||"")+"|"+(typeof notasEnt!=="undefined"?notasEnt.length+":"+notasEnt.filter(n=>n.anulada).length+":"+(notasEnt.at(-1)?.editado||notasEnt.at(-1)?.id||""):"");if(k!==_smk||!_sm){_sm=stockMap();_smk=k;}return _sm[String(c)]||0;}
 function stockFresh(){_sm=null;}
+/* Quién está usando el programa (para guardar quién hizo cada movimiento) */
+function quienSoy(){const q=String(window.PERFIL?.email||"").split("@")[0].trim();return q?q.charAt(0).toUpperCase()+q.slice(1):"";}
+/* Kardex: todos los movimientos de un producto, con la misma regla que stockMap(), y el saldo después de cada uno.
+   Devuelve {movs (del más nuevo al más viejo), entro, salio}. */
+function movsProducto(cod){cod=String(cod);const L=[];const NE=typeof notasEnt!=="undefined"?notasEnt:[];
+  const cant=(d)=>{let n=0;for(const it of d.items||[])if(String(it.codigo)===cod)n+=Number(it.cantidad)||0;return n;};
+  const tiene=d=>(d.items||[]).some(it=>String(it.codigo)===cod);
+  for(const d of invDocs)if(tiene(d))L.push({f:d.fecha,c:d.creado||0,n:cant(d),t:d.tipo==="ajuste"?"Conteo / ajuste":"Entrada de mercancía",a:d.tipo==="ajuste"?(d.nota||""):(d.proveedor||""),x:d.tipo==="ajuste"?"":(d.nota||""),p:d.creadoPor||""});
+  const pedAnul=new Set(NE.filter(n=>n.anulada&&n.pedidoId).map(n=>n.pedidoId));
+  for(const o of pedidos)if(tiene(o))L.push({f:o.fecha,c:o.creado||0,n:pedAnul.has(o.id)?0:-cant(o),anul:pedAnul.has(o.id),t:"Pedido "+(o.numero||""),a:o.cliente||"",x:o.despachador?"despachó "+o.despachador:"",p:o.creadoPor||""});
+  for(const n of NE)if(!n.pedidoId&&tiene(n))L.push({f:n.fecha,c:n.creado||0,n:n.anulada?0:-cant(n),anul:!!n.anulada,t:"Nota de entrega N° "+(n.numero||n.id),a:n.cliente||"",x:n.vendedor?"vendedor "+n.vendedor:"",p:n.creadoPor||""});
+  for(const c of ncOk())if(c.inventario&&tiene(c))L.push({f:c.fecha,c:c.creado||0,n:cant(c),t:"Devolución "+(c.numero||""),a:c.cliente||"",x:c.notaNumero?"de la nota "+c.notaNumero:"",p:c.creadoPor?String(c.creadoPor).split("@")[0]:""});
+  L.sort((a,b)=>(a.f||"").localeCompare(b.f||"")||a.c-b.c);let sal=0,entro=0,salio=0;
+  for(const m of L){sal+=m.n;m.s=sal;if(m.n>0)entro+=m.n;else salio-=m.n;}
+  return {movs:L.reverse(),entro,salio};}
 function renderInv(){
   if(sec!=="inv")return;stockFresh();
   if(invTab==="exist")pintarExist();if(invTab==="movs")pintarMovs();if(invTab==="entrada")pintarEnt();if(invTab==="reponer")pintarRepo();}
@@ -2996,21 +3011,21 @@ function pintarExist(){
   el.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>abrirAjuste(productos.find(x=>x.id===b.dataset.iv)));}
 $("#ivQ").oninput=()=>pintarExist();$("#ivF").onchange=()=>pintarExist();
 function abrirAjuste(p){if(!p)return;const ex=existencia(p.codigo);
-  const movs=[];for(const d of invDocs)for(const it of d.items||[])if(String(it.codigo)===String(p.codigo))movs.push({f:d.fecha,c:d.creado||0,t:d.tipo==="ajuste"?"Conteo":"Entrada"+(d.proveedor?" · "+d.proveedor:""),n:Number(it.cantidad)||0});
-  for(const o of pedidos)for(const it of o.items||[])if(String(it.codigo)===String(p.codigo))movs.push({f:o.fecha,c:o.creado||0,t:"Pedido "+o.numero+(o.cliente?" · "+o.cliente:""),n:-(Number(it.cantidad)||0)});
-  movs.sort((a,b)=>(b.f||"").localeCompare(a.f||"")||b.c-a.c);
+  const {movs,entro,salio}=movsProducto(p.codigo);
   panel(`<div class="ph"><div style="min-width:0"><div class="eyebrow">${esc(p.referencia||"")} · ${esc(p.codigo)}</div><h2>${esc(p.descripcion)}</h2></div><button class="ghost" type="button" onclick="cerrar()" aria-label="Cerrar">✕</button></div>
   <div class="card"><div class="totals"><div><span class="eyebrow">Existencia</span><span class="num" style="font-size:1.4rem;font-weight:700">${ex}</span></div><div><span class="eyebrow">Mínimo</span><span class="num">${p.minimo??"—"}</span></div><div><span class="eyebrow">Unidad</span><span>${esc(p.unidad||"")}</span></div></div></div>
   <form class="card" id="fAj" novalidate><h3 style="font-size:1.05rem">Corregir existencia (conteo)</h3>
     <div class="grid2"><label class="f">Cantidad contada en el depósito<input id="ajCant" type="number" inputmode="numeric" value="${Math.max(0,ex)}"></label><label class="f">Mínimo para avisar<input id="ajMin" type="number" min="0" inputmode="numeric" value="${p.minimo??""}" placeholder="Sin mínimo"></label></div>
     <label class="f">Motivo (opcional)<input id="ajNota" autocomplete="off" placeholder="Ej: conteo mensual, producto dañado"></label>
     <div id="ajErr" class="err" hidden></div><button class="primary" type="submit" id="ajGuardar">Guardar</button></form>
-  <div class="card"><h3 style="font-size:1.05rem">Movimientos de este producto</h3>${movs.length?movs.slice(0,30).map(m=>`<div class="ab" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="sub">${fFecha(m.f)}</span><span style="min-width:0">${esc(m.t)}</span><span class="num" style="font-weight:600;color:${m.n<0?"var(--bad)":"var(--ok)"}">${m.n>0?"+":""}${m.n}</span></div>`).join(""):'<div class="note">Sin movimientos.</div>'}</div>`);
+  <div class="card"><h3 style="font-size:1.05rem">Entradas y salidas de este producto</h3>
+    <div class="totals"><div><span class="eyebrow">Entró</span><span class="num" style="font-weight:700;color:var(--ok)">+${entro.toLocaleString("es-VE")}</span></div><div><span class="eyebrow">Salió</span><span class="num" style="font-weight:700;color:var(--bad)">−${salio.toLocaleString("es-VE")}</span></div><div><span class="eyebrow">Queda</span><span class="num" style="font-weight:700">${ex.toLocaleString("es-VE")}</span></div></div>
+    ${movs.length?`<div class="ab sub" style="grid-template-columns:5.2rem minmax(0,1fr) 3.6rem 3.6rem;font-weight:600"><span>Fecha</span><span>Movimiento · a quién / de quién</span><span class="r">Cant.</span><span class="r">Saldo</span></div>`+movs.map(m=>`<div class="ab" style="grid-template-columns:5.2rem minmax(0,1fr) 3.6rem 3.6rem${m.anul?";opacity:.55":""}"><span class="sub">${fFecha(m.f)}</span><span style="min-width:0"><div style="white-space:normal">${esc(m.t)}${m.a?` · <b>${esc(m.a)}</b>`:""}${m.anul?' · <b style="color:var(--bad)">ANULADA</b> (no cuenta)':""}</div>${m.x||m.p?`<div class="sub" style="white-space:normal">${[m.x,m.p?"hecho por "+m.p:""].filter(Boolean).map(esc).join(" · ")}</div>`:""}</span><span class="r num" style="font-weight:600;color:${m.anul?"inherit":m.n<0?"var(--bad)":"var(--ok)"}">${m.anul?"0":(m.n>0?"+":"")+m.n}</span><span class="r num">${m.s}</span></div>`).join(""):'<div class="note">Sin movimientos.</div>'}</div>`);
   $("#fAj").onsubmit=async e=>{e.preventDefault();const c=parseInt($("#ajCant").value),mn=$("#ajMin").value===""?null:parseInt($("#ajMin").value),err=$("#ajErr");err.hidden=true;
     if(isNaN(c)){err.textContent="Escribe la cantidad contada.";err.hidden=false;return;}if(!db){err.textContent="Inicia sesión para guardar.";err.hidden=false;return;}
     const b=$("#ajGuardar");b.disabled=true;
     try{const delta=c-existencia(p.codigo);
-      if(delta!==0)await db.collection("inventario").add({tipo:"ajuste",fecha:hoy(),nota:$("#ajNota").value.trim(),items:[{codigo:p.codigo,referencia:p.referencia||"",descripcion:p.descripcion||"",unidad:p.unidad||"PZA",cantidad:delta}],creado:Date.now()});
+      if(delta!==0)await db.collection("inventario").add({tipo:"ajuste",fecha:hoy(),nota:$("#ajNota").value.trim(),creadoPor:quienSoy(),items:[{codigo:p.codigo,referencia:p.referencia||"",descripcion:p.descripcion||"",unidad:p.unidad||"PZA",cantidad:delta}],creado:Date.now()});
       if(mn!==(p.minimo??null)){const {id,...rest}=p;const nd={...rest};if(mn==null||isNaN(mn))delete nd.minimo;else nd.minimo=mn;await db.doc("productos/"+p.id).set(nd);}
       cerrar();}catch(x){b.disabled=false;err.textContent="No se pudo guardar. Intenta de nuevo.";err.hidden=false;}};}
 $("#ivFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;const m=$("#ivMsg");const show=(t,c)=>{m.hidden=false;m.className="status "+(c||"");m.innerHTML=t;};
@@ -3020,7 +3035,7 @@ $("#ivFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!
   for(const r of filas){const p=buscarProducto(r[0]);const q=parseInt(String(r[r.length>2&&isNaN(parseInt(r[1]))?r.length-1:1]||"").replace(/[^\d-]/g,""));
     if(!p){noEnc.push(r[0]);continue;}if(isNaN(q))continue;const delta=q-existencia(p.codigo);if(delta)items.push({codigo:p.codigo,referencia:p.referencia||"",descripcion:p.descripcion||"",unidad:p.unidad||"PZA",cantidad:delta});}
   if(!items.length)return show(noEnc.length?`No encontré estos códigos en tus productos: ${esc(noEnc.slice(0,8).join(", "))}${noEnc.length>8?"…":""}`:"✓ Las cantidades del archivo ya coinciden con el inventario.",noEnc.length?"err":"ok");
-  try{await db.collection("inventario").add({tipo:"ajuste",fecha:hoy(),nota:"Conteo cargado desde "+f.name,items,creado:Date.now()});
+  try{await db.collection("inventario").add({tipo:"ajuste",fecha:hoy(),nota:"Conteo cargado desde "+f.name,items,creadoPor:quienSoy(),creado:Date.now()});
     show(`✓ Conteo cargado: ${items.length} producto${items.length>1?"s":""} actualizado${items.length>1?"s":""}.${noEnc.length?` No encontré ${noEnc.length} código${noEnc.length>1?"s":""}: ${esc(noEnc.slice(0,6).join(", "))}`:""}`,"ok");}
   catch(x){show("No se pudo guardar el conteo. Intenta de nuevo.","err");}};
 /* Entrada de mercancía */
@@ -3044,16 +3059,17 @@ $("#enVaciar").onclick=()=>{const b=$("#enVaciar");if(!b.dataset.ok){b.dataset.o
   ent={proveedor:"",nota:"",fecha:"",items:[]};$("#enProv").value="";$("#enNota").value="";guardarEnt();pintarEnt();b.textContent="Vaciar";delete b.dataset.ok;};
 $("#enGuardar").onclick=async()=>{if(!ent.items.length)return enMsg("Agrega los productos que llegaron.","err");if(!db)return enMsg("Inicia sesión para guardar.","err");
   const b=$("#enGuardar");b.disabled=true;
-  try{const u=ent.items.reduce((s,i)=>s+i.cantidad,0);await db.collection("inventario").add({tipo:"entrada",proveedor:ent.proveedor.trim(),nota:ent.nota.trim(),fecha:$("#enFecha").value||hoy(),items:ent.items,creado:Date.now()});
+  try{const u=ent.items.reduce((s,i)=>s+i.cantidad,0);await db.collection("inventario").add({tipo:"entrada",proveedor:ent.proveedor.trim(),nota:ent.nota.trim(),fecha:$("#enFecha").value||hoy(),items:ent.items,creadoPor:quienSoy(),creado:Date.now()});
     ent={proveedor:"",nota:"",fecha:"",items:[]};$("#enProv").value="";$("#enNota").value="";guardarEnt();pintarEnt();enMsg(`✓ Entrada guardada: ${u} unidades sumadas al inventario.`,"ok");}
   catch(x){enMsg("No se pudo guardar la entrada. Intenta de nuevo.","err");}b.disabled=false;};
 function pintarMovs(){const el=$("#mvLista");
-  const L=[...invDocs.map(d=>({id:d.id,inv:true,f:d.fecha,c:d.creado||0,t:d.tipo==="ajuste"?"Conteo / ajuste":"Entrada de mercancía",s:[d.proveedor,d.nota].filter(Boolean).join(" · "),n:(d.items||[]).reduce((x,i)=>x+(Number(i.cantidad)||0),0),k:(d.items||[]).length})),
+  const L=[...invDocs.map(d=>({id:d.id,inv:true,f:d.fecha,c:d.creado||0,t:d.tipo==="ajuste"?"Conteo / ajuste":"Entrada de mercancía",s:[d.proveedor,d.nota,d.creadoPor?"hecho por "+d.creadoPor:""].filter(Boolean).join(" · "),n:(d.items||[]).reduce((x,i)=>x+(Number(i.cantidad)||0),0),k:(d.items||[]).length})),
     ...ncOk().filter(x=>x.inventario&&(x.items||[]).length).map(x=>({f:x.fecha,c:x.creado||0,t:"Devolución "+(x.numero||""),s:(x.cliente||"")+(x.notaNumero?" · nota "+x.notaNumero:""),n:(x.items||[]).reduce((a,i)=>a+(Number(i.cantidad)||0),0),k:(x.items||[]).length})),
-    ...pedidos.map(o=>({f:o.fecha,c:o.creado||0,t:"Pedido "+o.numero,s:o.cliente||"",n:-(o.items||[]).reduce((x,i)=>x+(Number(i.cantidad)||0),0),k:(o.items||[]).length}))].sort((a,b)=>(b.f||"").localeCompare(a.f||"")||b.c-a.c);
+    ...pedidos.map(o=>({f:o.fecha,c:o.creado||0,t:"Pedido "+o.numero,s:[o.cliente,o.creadoPor?"hecho por "+o.creadoPor:""].filter(Boolean).join(" · "),n:-(o.items||[]).reduce((x,i)=>x+(Number(i.cantidad)||0),0),k:(o.items||[]).length})),
+    ...(typeof notasEnt!=="undefined"?notasEnt:[]).filter(n=>!n.pedidoId&&!n.anulada&&(n.items||[]).length).map(n=>({f:n.fecha,c:n.creado||0,t:"Nota de entrega N° "+(n.numero||n.id),s:[n.cliente,n.creadoPor?"hecho por "+n.creadoPor:""].filter(Boolean).join(" · "),n:-(n.items||[]).reduce((x,i)=>x+(Number(i.cantidad)||0),0),k:(n.items||[]).length}))].sort((a,b)=>(b.f||"").localeCompare(a.f||"")||b.c-a.c);
   if(!L.length){el.innerHTML='<div class="list"><div class="empty">Todavía no hay movimientos de inventario.</div></div>';return;}
   el.innerHTML=`<div class="list">${L.slice(0,150).map(m=>`<div class="prow" style="grid-template-columns:5.5rem minmax(0,1fr) auto auto"><span class="sub">${fFecha(m.f)}</span><span style="min-width:0"><div class="cl">${esc(m.t)}</div><div class="sub">${m.s?esc(m.s)+" · ":""}${m.k} producto${m.k===1?"":"s"}</div></span><span class="num" style="font-weight:700;color:${m.n<0?"var(--bad)":"var(--ok)"}">${m.n>0?"+":""}${m.n}</span>${m.inv?`<button type="button" class="danger" data-mvdel="${esc(m.id)}">Borrar</button>`:"<span></span>"}</div>`).join("")}</div>
-  <p class="note">Los pedidos se descuentan solos. Para devolver mercancía de un pedido, corrígelo o bórralo en su Historial.</p>`;
+  <p class="note">Los pedidos y las notas de entrega se descuentan solos. Toca un producto en <b>Existencia</b> para ver todo lo que entró y salió de él. Para devolver mercancía de un pedido, corrígelo o bórralo en su Historial.</p>`;
   el.querySelectorAll("[data-mvdel]").forEach(b=>b.onclick=async()=>{if(!b.dataset.ok){b.dataset.ok=1;b.textContent="¿Seguro?";return;}try{await db.collection("inventario").doc(b.dataset.mvdel).delete();}catch(x){b.textContent="Error";}});}
 
 /* ---------- Pedidos y packing list ---------- */
@@ -3331,7 +3347,7 @@ $("#pdFin").onclick=async()=>{
   try{
     if(!ped.numero){let tries=0;while(tries<20&&(await db.doc("pedidos/"+numero.replace(/\//g,"-")).get()).exists){const m=numero.match(/^(.*-)(\d+)$/);numero=m[1]+String(+m[2]+1).padStart(2,"0");tries++;}}
     const ant=pedidos.find(x=>x.numero===numero);
-    await db.doc("pedidos/"+numero.replace(/\//g,"-")).set({numero,cliente:ped.cliente.trim(),despachador:ped.despachador.trim(),notas:ped.notas.trim(),items:ped.items.map(i=>({...i,cantidad:Number(i.cantidad)||1})),fecha:ant?.fecha||hoy(),creado:ant?.creado||Date.now(),editado:ant?Date.now():null});
+    await db.doc("pedidos/"+numero.replace(/\//g,"-")).set({numero,cliente:ped.cliente.trim(),despachador:ped.despachador.trim(),notas:ped.notas.trim(),items:ped.items.map(i=>({...i,cantidad:Number(i.cantidad)||1})),fecha:ant?.fecha||hoy(),creadoPor:ant?.creadoPor||quienSoy(),creado:ant?.creado||Date.now(),editado:ant?Date.now():null});
     const guardado={...ped,numero,fecha:ant?.fecha||hoy()};if(ped.webId)marcarPedWeb(ped.webId,"procesado","Pedido "+numero).catch(e=>console.warn(e));
     ped={cliente:"",despachador:"",notas:"",items:[],numero:""};["#pdCli","#pdDes","#pdNot"].forEach(s=>$(s).value="");guardarBorrador();pintarItems();renderPed();
     pdMsg(`✓ Pedido <b>${esc(numero)}</b> guardado. <button class="linkbtn" type="button" id="pdReimp">Imprimir su packing list</button>`,"ok");
@@ -4194,7 +4210,7 @@ $("#neGuardar").onclick=async()=>{const b=$("#neGuardar");
   try{const ant=notasEnt.find(n=>n.id===id);const c=cliMaestro(ne.cliente,ne.rif);const rif=normRif(ne.rif)||normRif(c?.rif)||"";
     const doc={numero,cliente:ne.cliente.trim(),rif,vendedor:ne.vendedor.trim(),fecha:ne.fecha||hoy(),vence:ne.vence||ne.fecha||hoy(),notas:ne.notas.trim(),iva:!!ne.iva,...(ne.verDescProd?{verDescProd:true}:{}),...(neDs(ne)[0]?{d1:neDs(ne)[0]}:{}),...(neDs(ne)[1]?{d2:neDs(ne)[1]}:{}),
       items:ne.items.map(i=>({codigo:i.codigo,referencia:i.referencia||"",descripcion:i.descripcion||"",unidad:i.unidad||"PZA",cantidad:Number(i.cantidad)||1,precio:r2(i.precio),...descCopia(i),...(i.oferta?{oferta:i.oferta}:{})})),
-      subtotal:neBase(ne),montoIva:neIva(ne),total:neTotal(ne),pedidoId:ne.pedidoId||"",cotizacion:ne.cotizacion||"",creado:ant?.creado||Date.now(),editado:ant?Date.now():null};
+      subtotal:neBase(ne),montoIva:neIva(ne),total:neTotal(ne),pedidoId:ne.pedidoId||"",cotizacion:ne.cotizacion||"",creadoPor:ant?.creadoPor||quienSoy(),creado:ant?.creado||Date.now(),editado:ant?Date.now():null};
     await db.doc("notas/"+id).set(doc);
     const fa=facturas.find(f=>f.id==="p"+id)||{};const fd={...fa,cliente:doc.cliente,rif,vendedor:doc.vendedor,numero,fecha:doc.fecha,vencimiento:doc.vence,moneda:"USD",montoOriginal:doc.total,tasa:null,montoUSD:doc.total,origen:fa.origen||"programa",notaId:id,imagen:fa.imagen||"",creado:fa.creado||Date.now()};delete fd.id;
     await db.doc("facturas/p"+id).set(fd);
