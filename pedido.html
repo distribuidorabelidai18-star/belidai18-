@@ -245,8 +245,20 @@ function registrarPedido(){const it=items();if(!it.length)return;
     items:it.map(({p,n})=>({c:p.c,r:p.r,d:p.d,u:p.u||"PZA",n,p:r2(pu(p,n))}))};
   for(const {p,n} of it)apartado[p.c]=(Number(apartado[p.c])||0)+n;
   try{fetch(SUPABASE_URL+"/rest/v1/pedidos_web",{method:"POST",keepalive:true,headers:{apikey:SB_KEY,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify(body)}).catch(()=>{});}catch(e){}}
-$("#enviar").onclick=()=>{if(!validar())return;window.open("https://wa.me/"+WA+"?text="+encodeURIComponent(texto()),"_blank");registrarPedido();
-  setTimeout(()=>{if(confirm(MODO_CLI?"¿Ya mandaste el pedido? Presiona Aceptar para empezar uno nuevo.":"¿Ya mandaste el pedido? Presiona Aceptar para empezar uno nuevo (tu nombre se queda guardado).")){st.items={};if(!MODO_CLI){st.cli="";$("#cli").value="";}st.nota="";$("#nota").value="";guardar();pintarProds();ver("cat");}},1500);};
+/* Al enviar, el pedido se limpia de una vez (antes salía una pregunta que el teléfono no mostraba al irse a WhatsApp,
+   y el pedido viejo se quedaba guardado). Se guarda una copia por si WhatsApp no se abrió o no lo mandaron. */
+function avisoEnviado(){const u=st.ultimo,b=$("#pendBox");if(!u){b.classList.add("hidden");return;}
+  const n=Object.keys(u.items||{}).length;b.classList.remove("hidden");
+  b.innerHTML=`<div><b>✓ Pedido enviado</b> (${n} producto${n!==1?"s":""}${u.cli?" · "+esc(u.cli):""}). Ya puedes armar uno nuevo.</div><div class="note">¿WhatsApp no se abrió o no lo mandaste?</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="ultWa">Abrir WhatsApp otra vez</button><button type="button" id="ultRec">Recuperar ese pedido</button><button type="button" id="ultOk">Cerrar</button></div>`;
+  $("#ultWa").onclick=()=>window.open("https://wa.me/"+WA+"?text="+encodeURIComponent(u.txt||""),"_blank");
+  $("#ultRec").onclick=()=>{if(Object.keys(st.items).length&&!confirm("Tienes otro pedido a medio hacer. ¿Lo cambias por el que enviaste?"))return;
+    st.items={...u.items};if(!MODO_CLI){st.cli=u.cli||"";$("#cli").value=st.cli;}st.nota=u.nota||"";$("#nota").value=st.nota;delete st.ultimo;guardar();b.classList.add("hidden");pintarProds();pintarBar();ver("res");};
+  $("#ultOk").onclick=()=>{delete st.ultimo;guardar();b.classList.add("hidden");};}
+$("#enviar").onclick=()=>{if(!validar())return;const txt=texto();window.open("https://wa.me/"+WA+"?text="+encodeURIComponent(txt),"_blank");registrarPedido();
+  st.ultimo={items:{...st.items},cli:st.cli,nota:st.nota,txt,t:Date.now()};
+  st.items={};if(!MODO_CLI){st.cli="";$("#cli").value="";}st.nota="";$("#nota").value="";guardar();pintarProds();pintarBar();ver("cat");avisoEnviado();};
+// el aviso de "pedido enviado" se sigue viendo por 3 horas si recargan la página
+if(st.ultimo&&!_pendiente){if(Date.now()-(st.ultimo.t||0)<3*3600e3)avisoEnviado();else{delete st.ultimo;guardar();}}
 
 (async()=>{try{const r=await fetch(BASE+"catalogo-vendedores.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error(r.status);
     const j=await r.json();prods=(j.productos||[]).filter(p=>p.c&&p.p>0);await cargarApartado();marcarAgotados();
