@@ -558,6 +558,7 @@ body[data-rol="vendedor"] #cxcActions{display:none!important}
     </select>
     <span class="spacer"></span>
     <button type="button" id="btnCorte">📅 Corte por fechas</button>
+    <button type="button" id="btnVenc" hidden>⏰ Vencidas</button>
     <button type="button" class="primary" id="btnEdoVend">Estado por vendedor</button>
   </div>
 
@@ -1116,6 +1117,7 @@ function saldos(){
 }
 
 function render(){
+  {const bv=document.getElementById("btnVenc");if(bv)bv.hidden=!esDueno;}
   const rows=saldos();
   // resumen
   const abiertas=rows.filter(r=>r.saldo>0);
@@ -2196,6 +2198,42 @@ function abrirEdoVend(vIni){
     $("#evCopy").onclick=async()=>{const m=$("#evWaMsg");m.hidden=false;try{await navigator.clipboard.writeText($("#evTxt").value);m.className="status ok";m.textContent="✓ Mensaje copiado. Pégalo en el chat del vendedor.";}catch(e){$("#evTxt").select();m.className="status";m.textContent="Selecciona el texto y cópialo con Ctrl+C.";}};
     box.scrollIntoView({block:"nearest",behavior:"smooth"});};}
 $("#btnEdoVend").onclick=()=>abrirEdoVend($("#fVend").value||"");
+/* ---------- Reporte de notas vencidas (solo el dueño): de la más atrasada a la más nueva ---------- */
+const VC_TRAMOS=[[1,15,"1 a 15 días"],[16,30,"16 a 30 días"],[31,60,"31 a 60 días"],[61,90,"61 a 90 días"],[91,1e9,"Más de 90 días"]];
+function vencDatos(vend,min){const h=hoy();
+  const l=saldos().filter(f=>f.saldo>0.009).map(f=>{const ve=venceDe(f);return {...f,ve,dv:ve&&ve<h?diasDesde(ve):0,vend:(f.vendedor||"").trim()||"Sin vendedor"};})
+    .filter(f=>f.dv>0&&(!vend||f.vend===vend)&&f.dv>=min).sort((a,b)=>b.dv-a.dv||b.saldo-a.saldo);
+  const tramos=VC_TRAMOS.map(([a,b,t])=>{const x=l.filter(f=>f.dv>=a&&f.dv<=b);return {t,n:x.length,m:r2(x.reduce((s,f)=>s+f.saldo,0))};});
+  return {l,tramos,total:r2(l.reduce((s,f)=>s+f.saldo,0)),clientes:new Set(l.map(ck)).size};}
+function abrirVencidas(){if(!esDueno)return;
+  const vends=[...new Set(saldos().filter(f=>f.saldo>0).map(f=>(f.vendedor||"").trim()||"Sin vendedor"))].sort((a,b)=>a.localeCompare(b,"es"));
+  let vend=$("#fVend").value||"",min=1;
+  panel(`<div class="ph"><div><div class="eyebrow">Cuentas por cobrar</div><h2>Notas vencidas</h2><div class="note">De la que lleva más tiempo vencida a la más reciente.</div></div><button class="ghost" type="button" onclick="cerrar()" aria-label="Cerrar">✕</button></div>
+    <label class="f">Vendedor<select id="vcV"><option value="">Todos los vendedores</option>${vends.map(x=>`<option${x===vend?" selected":""}>${esc(x)}</option>`).join("")}</select></label>
+    <div class="chips" role="group" aria-label="Días vencida" id="vcMin">${[[1,"Todas"],[16,"Más de 15 días"],[31,"Más de 30"],[61,"Más de 60"],[91,"Más de 90"]].map(([n,t])=>`<button type="button" data-vcm="${n}" aria-pressed="${n===min}">${t}</button>`).join("")}</div>
+    <div id="vcRes"></div>
+    <div class="toolbar"><span class="spacer"></span><button type="button" class="primary" id="vcPdf">Descargar PDF</button></div><div id="vcMsg" class="status" hidden></div>`);
+  $(".panel").style.width="min(820px,100%)";
+  const pinta=()=>{const o=vencDatos(vend,min);
+    $("#vcRes").innerHTML=`<div class="summary" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0"><div><span class="eyebrow">Vencido</span><span class="mid num" style="color:var(--bad)">${fmt(o.total)}</span><span class="note">${o.l.length} nota${o.l.length!==1?"s":""} · ${o.clientes} cliente${o.clientes!==1?"s":""}</span></div>
+      <div><span class="eyebrow">Por antigüedad</span>${o.tramos.filter(t=>t.n).map(t=>`<div class="note">${t.t}: <b>${fmt(t.m)}</b> (${t.n})</div>`).join("")||'<div class="note">—</div>'}</div></div>
+      ${o.l.length?`<div class="list" style="margin-top:10px">${o.l.map(f=>`<button class="row" type="button" data-vcf="${esc(f.id)}" style="grid-template-columns:minmax(0,1fr) auto auto;align-items:center"><span style="min-width:0"><div class="cl" style="white-space:normal">${esc(f.cliente||"Sin nombre")}</div><div class="sub" style="white-space:normal">Nota ${esc(f.numero||"—")} del ${fFecha(f.fecha)} · venció ${fFecha(f.ve)} · ${esc(f.vend)}</div></span>
+        <span class="pill p-pend" style="white-space:nowrap">${f.dv} día${f.dv>1?"s":""}</span><span class="r num" style="font-weight:700;min-width:5.5rem">${fmt(f.saldo)}</span></button>`).join("")}</div>`:'<div class="empty" style="margin-top:10px">No hay notas vencidas con ese filtro. ✓</div>'}`;
+    document.querySelectorAll("[data-vcf]").forEach(b=>b.onclick=()=>{cerrar();abrirDetalle(b.dataset.vcf);});};
+  pinta();
+  $("#vcV").onchange=e=>{vend=e.target.value;pinta();};
+  document.querySelectorAll("[data-vcm]").forEach(b=>b.onclick=()=>{min=+b.dataset.vcm;document.querySelectorAll("[data-vcm]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));pinta();});
+  $("#vcPdf").onclick=()=>{const o=vencDatos(vend,min);if(!o.l.length){const m=$("#vcMsg");m.hidden=false;m.className="status err";m.textContent="No hay notas vencidas con ese filtro.";return;}
+    guardarArchivo(("Notas vencidas "+(vend||"todos")+" "+hoy()).replace(/[\\/:*?"<>|]/g,"-"),J=>{
+      const s=pdfDoc(J,"NOTAS VENCIDAS",["Vendedor: "+(vend||"Todos"),min>1?"Más de "+(min-1)+" días":"Todas las vencidas","Fecha: "+fFecha(hoy())]);const d=s.d;
+      d.setFont("helvetica","bold");d.setFontSize(11);d.setTextColor(163,48,42);d.text("Total vencido: "+fmtP(o.total)+"   ·   "+o.l.length+" notas · "+o.clientes+" clientes",s.M,s.y);d.setTextColor(0,0,0);s.y+=6;
+      d.setFont("helvetica","normal");d.setFontSize(9);d.text(o.tramos.filter(t=>t.n).map(t=>t.t+": "+fmtP(t.m)).join("   ·   "),s.M,s.y);s.y+=6;
+      pdfTabla(s,[{t:"CLIENTE"},{t:"NOTA",w:16},{t:"FECHA",w:19},{t:"VENCIÓ",w:19},{t:"DÍAS",w:12,a:"right"},{t:"VENDEDOR",w:26},{t:"SALDO",w:24,a:"right"}],
+        o.l.map(f=>({v:[f.cliente||"",f.numero||"—",fFecha(f.fecha),fFecha(f.ve),String(f.dv),f.vend,fmtP(f.saldo)],color:f.dv>60?[163,48,42]:null}))
+        .concat([{v:["TOTAL","","","","","",fmtP(o.total)],b:true}]));
+      return d.output("blob");},$("#vcMsg"));};}
+$("#btnVenc").onclick=abrirVencidas;
+
 /* Corte de cuentas por cobrar: notas emitidas entre dos fechas, con lo abonado y lo que deben hoy */
 function corteDatos(c){const l=saldos().filter(f=>{const d=String(f.fecha||"");if(c.desde&&d<c.desde)return false;if(c.hasta&&d>c.hasta)return false;
     if(c.vend&&String(f.vendedor||"").trim()!==c.vend)return false;if(c.estado==="abiertas"&&f.saldo<=0)return false;if(c.estado==="pagadas"&&f.saldo>0)return false;return true;})
