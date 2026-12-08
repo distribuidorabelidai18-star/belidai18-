@@ -1073,6 +1073,8 @@ const SUPABASE_KEY="sb_publishable_xWSOGxq5IIOXtCXe_b40dQ_8taATX_X";
 </script>
 
 <script>
+/* Bancos para pagos en bolívares */
+const BANCOS=["Provincial","Bancamiga","Banesco"];
 const METODOS=[
   {id:"zelle",nombre:"Zelle",moneda:"USD"},
   {id:"efectivo",nombre:"Efectivo $",moneda:"USD"},
@@ -1122,7 +1124,9 @@ function render(){
   $("#sTotalSub").textContent=abiertas.length?`${abiertas.length} nota${abiertas.length>1?"s":""} abiertas · ${nCli} cliente${nCli>1?"s":""}`:"Sin cuentas abiertas";
   const mes=hoy().slice(0,7);const delMes=abonos.filter(a=>(a.fecha||"").startsWith(mes));
   $("#sMes").textContent=priv(delMes.reduce((s,a)=>s+(Number(a.montoUSD)||0),0));
-  $("#sMetodos").innerHTML=METODOS.map(m=>{const t=delMes.filter(a=>a.metodo===m.id).reduce((s,a)=>s+(Number(a.montoUSD)||0),0);return t?`<span>${esc(m.nombre)} <b>${priv(t)}</b></span>`:""}).join("")||"<span>Aún no hay abonos este mes</span>";
+  $("#sMetodos").innerHTML=METODOS.map(m=>{const de=delMes.filter(a=>a.metodo===m.id),t=de.reduce((s,a)=>s+(Number(a.montoUSD)||0),0);if(!t)return "";
+    if(m.id!=="bs")return `<span>${esc(m.nombre)} <b>${priv(t)}</b></span>`;
+    return [...BANCOS,""].map(bn=>{const tb=de.filter(a=>(a.banco||"")===bn).reduce((s,a)=>s+(Number(a.montoUSD)||0),0);return tb?`<span>${esc(m.nombre)} · ${esc(bn||"sin banco")} <b>${priv(tb)}</b></span>`:"";}).join("");}).join("")||"<span>Aún no hay abonos este mes</span>";
   const viejas=abiertas.filter(r=>venceDe(r)&&venceDe(r)<hoy());
   $("#sViejo").textContent=priv(viejas.reduce((s,r)=>s+r.saldo,0));
   $("#sViejoSub").textContent=viejas.length?`${viejas.length} nota${viejas.length>1?"s":""} pasada${viejas.length>1?"s":""} de su vencimiento`:"Ninguna cuenta vencida";
@@ -1459,7 +1463,7 @@ function conceptoDe(m){
   if(m.nc)return "Nota de crédito "+(m.nc.numero||"")+(m.n?.numero?" a nota "+m.n.numero:"")+(m.nc.motivo?" · "+ncMotivo(m.nc.motivo):"");
   if(m.previo)return "Abonos registrados en Profit"+(m.n.numero?" a nota "+m.n.numero:"");
   const mt=METODOS.find(x=>x.id===m.a.metodo)?.nombre||m.a.metodo;
-  return "Abono "+mt+(m.n?.numero?" a nota "+m.n.numero:"")+(m.a.referencia?" · Ref. "+m.a.referencia:"")+(m.a.metodo==="bs"?" ("+fmtBs(m.a.montoOriginal)+" a "+String(m.a.tasa).replace(".",",")+")":"");
+  return "Abono "+mt+(m.n?.numero?" a nota "+m.n.numero:"")+(m.a.referencia?" · Ref. "+m.a.referencia:"")+(m.a.metodo==="bs"?" ("+fmtBs(m.a.montoOriginal)+" a "+String(m.a.tasa).replace(".",",")+(m.a.banco?" · "+m.a.banco:"")+")":"");
 }
 function abrirCliente(k){
   cliK=k;detId=null;
@@ -1496,9 +1500,11 @@ function abrirCliente(k){
 }
 
 /* Detalle y abonos */
-let detId=null,metodoSel="zelle",msgAbono="";
+let detId=null,metodoSel="zelle",msgAbono="",bancoSel="";
+/* Banco donde entró un pago en bolívares */
+const bancoChips=(sel,attr)=>`<div class="f" style="gap:6px"><span>Banco donde entró el pago</span><div class="chips" role="group" aria-label="Banco">${BANCOS.map(b=>`<button type="button" ${attr}="${esc(b)}" aria-pressed="${b===sel}">${esc(b)}</button>`).join("")}</div></div>`;
 var ultRecibo=null;
-function abrirDetalle(id){detId=id;cliK=null;metodoSel="zelle";msgAbono="";ultRecibo=null;renderDetalle(true);}
+function abrirDetalle(id){detId=id;cliK=null;metodoSel="zelle";bancoSel="";msgAbono="";ultRecibo=null;renderDetalle(true);}
 function renderDetalle(first){
   const f=saldos().find(x=>x.id===detId);if(!f){cerrar();return;}
   const mis=abonos.filter(a=>a.facturaId===f.id).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")||(b.creado||0)-(a.creado||0));
@@ -1517,7 +1523,7 @@ function renderDetalle(first){
     ${f.moneda==="Bs"?`<div class="note">Nota original: ${fmtBs(f.montoOriginal)} a tasa ${String(f.tasa).replace(".",",")} Bs/$</div>`:""}
   </div>
   ${(()=>{const pv=pagosVend.filter(x=>x.facturaId===f.id&&(x.estado==="pendiente"||x.estado==="rechazado")).sort((a,b)=>(b.creado||0)-(a.creado||0)).slice(0,5);
-    return pv.length?`<div class="card" style="gap:6px"><b>Pagos reportados</b>${pv.map(x=>`<div class="note"><span class="pvEst ${esc(x.estado)}">${x.estado==="pendiente"?"Por aprobar":"Rechazado"}</span> ${fFecha(x.fecha)} · ${esc(pvMet(x.metodo))} · ${pvMonto(x)} · por ${esc(x.reportadoPor||x.vendedor||"")}${x.estado==="rechazado"&&x.motivo?` · <b style="color:var(--bad)">${esc(x.motivo)}</b>`:""}${x.estado==="pendiente"?` <button type="button" class="linkbtn" data-recpv="${esc(x.id)}">🧾 Ver / Imprimir</button> ${botonAnularPV(x)}`:""}</div>`).join("")}</div>`:"";})()}
+    return pv.length?`<div class="card" style="gap:6px"><b>Pagos reportados</b>${pv.map(x=>`<div class="note"><span class="pvEst ${esc(x.estado)}">${x.estado==="pendiente"?"Por aprobar":"Rechazado"}</span> ${fFecha(x.fecha)} · ${esc(metBanco(x))} · ${pvMonto(x)} · por ${esc(x.reportadoPor||x.vendedor||"")}${x.estado==="rechazado"&&x.motivo?` · <b style="color:var(--bad)">${esc(x.motivo)}</b>`:""}${x.estado==="pendiente"?` <button type="button" class="linkbtn" data-recpv="${esc(x.id)}">🧾 Ver / Imprimir</button> ${botonAnularPV(x)}`:""}</div>`).join("")}</div>`:"";})()}
   ${f.saldo>0&&favTotal(f)>0?`<div class="card" style="gap:8px;background:#ecf8f0;border-color:#a9dcb9"><div><b>💚 ${esc(f.cliente)} tiene ${fmt(favTotal(f))} de saldo a favor</b><div class="note">Lo pagó de más antes. Puedes usarlo para esta nota.</div></div>
     ${esDueno?`<div class="toolbar" style="margin:0"><button type="button" class="primary" id="favAplicar">Aplicar ${fmt(Math.min(f.saldo,favTotal(f)))} a esta nota</button></div><div id="favMsg" class="status" hidden></div>`:`<div class="note">El dueño puede aplicarlo desde aquí.</div>`}</div>`:""}
   ${canWrite&&f.saldo>0?`<form class="card" id="fAbono" novalidate>
@@ -1527,6 +1533,7 @@ function renderDetalle(first){
       <label class="f" id="lMonto">${metodoSel==="bs"?"Monto en Bs":"Monto en $"}<input id="aMonto" inputmode="decimal" placeholder="0,00"></label>
       ${metodoSel==="bs"?'<label class="f">Tasa (Bs por $)<input id="aTasa" inputmode="decimal" placeholder="0,00"></label>':'<label class="f">Fecha<input id="aFecha" type="date"></label>'}
     </div>
+    ${metodoSel==="bs"?bancoChips(bancoSel,"data-bco"):""}
     ${metodoSel==="bs"?'<div class="grid2"><label class="f">Fecha<input id="aFecha" type="date"></label><label class="f">Referencia<input id="aRef" autocomplete="off" placeholder="Pago móvil o transferencia"></label></div>':'<label class="f">Referencia<input id="aRef" autocomplete="off" placeholder="N° de confirmación, hash o nota"></label>'}
     ${esDueno?"":'<label class="f">Foto del comprobante (opcional)<input id="aFoto" type="file" accept="image/*"></label>'}
     <div id="aConv" class="note" hidden></div>
@@ -1548,7 +1555,7 @@ function renderDetalle(first){
   <div class="card">
     <h3 style="font-size:1.05rem">Abonos (${mis.length})</h3>
     ${mis.length?`<div>${mis.map(a=>{const m=METODOS.find(x=>x.id===a.metodo);return `<div class="ab"><span class="tag">${esc(m?.nombre||a.metodo)}</span>
-      <span style="min-width:0"><div class="sub">${fFecha(a.fecha)}${a.referencia?" · Ref. "+esc(a.referencia):""}</div>${a.metodo==="bs"?`<div class="sub">${fmtBs(a.montoOriginal)} a ${String(a.tasa).replace(".",",")} Bs/$</div>`:""}</span>
+      <span style="min-width:0"><div class="sub">${fFecha(a.fecha)}${a.referencia?" · Ref. "+esc(a.referencia):""}</div>${a.metodo==="bs"?`<div class="sub">${fmtBs(a.montoOriginal)} a ${String(a.tasa).replace(".",",")} Bs/$${a.banco?" · <b>"+esc(a.banco)+"</b>":""}</div>`:""}</span>
       <span class="num">${fmt(a.montoUSD)}</span>
       <span style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><button type="button" data-rec="${esc(a.id)}" aria-label="Ver o imprimir el recibo">🧾 Ver / Imprimir</button>${canWrite&&esDueno?`<button class="danger" type="button" data-del="${esc(a.id)}" aria-label="Borrar abono">Borrar</button>`:""}</span></div>`}).join("")}</div>`:'<div class="note">Todavía no hay abonos en esta nota.</div>'}
     <div id="confAb"></div><div id="recMsg" class="status" hidden></div>
@@ -1574,6 +1581,7 @@ function renderDetalle(first){
   const fa=$("#fAbono");
   if(fa){
     fa.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{metodoSel=b.dataset.m;renderDetalle(false);if(metodoSel==="bs")$("#aMonto").value="";});
+    fa.querySelectorAll("[data-bco]").forEach(b=>b.onclick=()=>{bancoSel=b.dataset.bco;fa.querySelectorAll("[data-bco]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));});
     const conv=()=>{if(metodoSel!=="bs")return;const m=num($("#aMonto").value),t=num($("#aTasa").value);$("#aConv").hidden=!(m>0&&t>0);if(m>0&&t>0)$("#aConv").textContent=`Equivale a ${fmt(m/t)}`;};
     const resetRep=()=>{const b=$("#aGuardar");if(b?.dataset.rep){delete b.dataset.rep;b.textContent=esDueno?"Registrar abono":"Enviar para aprobar";$("#aErr").hidden=true;}};
     $("#aMonto").addEventListener("input",conv);$("#aTasa")?.addEventListener("input",conv);conv();
@@ -1631,6 +1639,7 @@ async function guardarAbono(f){
   const m=num($("#aMonto").value);const bs=metodoSel==="bs";const t=bs?num($("#aTasa").value):1;
   if(!(m>0))return fail("Escribe el monto del abono.");
   if(bs&&!(t>0))return fail("Escribe la tasa del día para pasar los bolívares a dólares.");
+  if(bs&&!BANCOS.includes(bancoSel))return fail("Elige el banco donde entró el pago (Provincial, Bancamiga o Banesco).");
   const usd=r2(m/t);const btn=$("#aGuardar");const lbl=esDueno?"Registrar abono":"Enviar para aprobar";
   let partes=[{f,usd:Math.min(usd,f.saldo)}],sobra=0,completo=false;
   if(usd>f.saldo+0.01){const r=repartoPago(f,usd);
@@ -1648,7 +1657,7 @@ async function guardarAbono(f){
   delete btn.dataset.rep;
   btn.disabled=true;btn.textContent="Guardando…";$("#aTotal").disabled=true;
   const grupo=(partes.length>1||sobra)?"g"+Date.now().toString(36):null;
-  const comun=i=>({metodo:metodoSel,moneda:bs?"Bs":"USD",tasa:bs?t:null,referencia:$("#aRef").value.trim(),fecha:$("#aFecha").value||hoy(),creado:Date.now()+i,
+  const comun=i=>({metodo:metodoSel,moneda:bs?"Bs":"USD",tasa:bs?t:null,...(bs?{banco:bancoSel}:{}),referencia:$("#aRef").value.trim(),fecha:$("#aFecha").value||hoy(),creado:Date.now()+i,
     ...(grupo?{grupo,pagoTotalUSD:usd,parte:(i+1)+" de "+partes.length}:{})});
   const montoOrig=p=>(partes.length>1||sobra)?r2(p.usd*t):r2(m);
   const resumen=()=>partes.length>1?` repartido en ${partes.length} notas (${partes.map(p=>(p.f.numero||"—")+": "+fmt(p.usd)).join(" · ")})`:"";
@@ -1666,7 +1675,7 @@ async function guardarAbono(f){
     for(const p of partes){const x=p.f;
       const abDoc={facturaId:x.id,cliente:x.cliente,montoOriginal:montoOrig(p),montoUSD:p.usd,...comun(i++)};
       const rab=await db.collection("abonos").add(abDoc);if(x.id===f.id)ultRecibo={t:"abono",id:rab?.id,doc:{id:rab?.id,...abDoc}};}
-    if(sobra)await db.collection("saldosFavor").add({grupo,cliente:f.cliente||"",rif:f.rif||"",montoUSD:sobra,restante:sobra,metodo:metodoSel,referencia:$("#aRef").value.trim(),fecha:$("#aFecha").value||hoy(),creado:Date.now(),usos:[]});
+    if(sobra)await db.collection("saldosFavor").add({grupo,cliente:f.cliente||"",rif:f.rif||"",montoUSD:sobra,restante:sobra,metodo:metodoSel,...(bs?{banco:bancoSel}:{}),referencia:$("#aRef").value.trim(),fecha:$("#aFecha").value||hoy(),creado:Date.now(),usos:[]});
     const mn=METODOS.find(x=>x.id===metodoSel)?.nombre||metodoSel;
     msgAbono=`Abono de ${fmt(partes.reduce((a,p)=>a+p.usd,0))} por ${mn} registrado${resumen()}.${sobra?` Quedan ${fmt(sobra)} como saldo a favor del cliente.`:""}`;
     $("#aMonto").value="";$("#aRef").value="";renderDetalle(false);
@@ -2255,6 +2264,7 @@ function miVendedor(){const p=kV(window.PERFIL?.vendedor);if(!p)return "";
 const pvPendDe=fid=>pagosVend.filter(x=>x.facturaId===fid&&x.estado==="pendiente");
 const pvMonto=x=>x.moneda==="Bs"?`Bs ${r2(x.montoOriginal).toLocaleString("es-VE",{minimumFractionDigits:2,maximumFractionDigits:2})} · tasa ${String(x.tasa).replace(".",",")} = ${fmt(x.montoUSD)}`:fmt(x.montoUSD);
 const pvMet=id=>METODOS.find(m=>m.id===id)?.nombre||id;
+const metBanco=x=>pvMet(x.metodo)+(x.banco?" · "+x.banco:"");
 function pvFoto(x){return x.foto&&window.BLOB?`<a href="${esc(BLOB+x.foto)}" target="_blank" rel="noopener"><img src="${esc(BLOB+x.foto)}" alt="Comprobante" loading="lazy"></a>`:`<div class="noimg">Sin foto</div>`;}
 
 function renderMv(){
@@ -2275,7 +2285,7 @@ function renderMv(){
   const mios=pagosVend.filter(x=>x.email===window.PERFIL.email).sort((a,b)=>(b.creado||0)-(a.creado||0)).slice(0,30);
   $("#mvPagos").innerHTML=!loadedPV?`<div class="note"><span class="spin"></span> Cargando…</div>`:!mios.length?`<div class="note">Todavía no has reportado pagos.</div>`:
     `<div class="list">${mios.map(x=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto;cursor:default"><span style="min-width:0"><div class="cl" style="white-space:normal">${esc(x.cliente)} · Nota ${esc(x.numero||"—")}</div>
-      <div class="sub" style="white-space:normal">${fFecha(x.fecha)} · ${esc(pvMet(x.metodo))} · ${pvMonto(x)}${x.referencia?` · Ref. ${esc(x.referencia)}`:""}${x.estado==="rechazado"&&x.motivo?`<br><b style="color:var(--bad)">Motivo: ${esc(x.motivo)}</b>`:""}</div></span>
+      <div class="sub" style="white-space:normal">${fFecha(x.fecha)} · ${esc(metBanco(x))} · ${pvMonto(x)}${x.referencia?` · Ref. ${esc(x.referencia)}`:""}${x.estado==="rechazado"&&x.motivo?`<br><b style="color:var(--bad)">Motivo: ${esc(x.motivo)}</b>`:""}</div></span>
       <span class="pvEst ${esc(x.estado)}">${x.estado==="aprobado"?"✓ Aprobado":x.estado==="rechazado"?"Rechazado":"Por aprobar"}</span></div>`).join("")}</div>`;
 }
 $("#mvPdf").onclick=()=>{const v=miVendedor();if(v)pdfEdoVend(edoVendDatos(v),$("#mvPdfMsg"));};
@@ -2337,7 +2347,7 @@ function pintarPorAprobar(){
   const hechos=pagosVend.filter(x=>x.estado!=="pendiente").sort((a,b)=>(b.revisado||0)-(a.revisado||0)).slice(0,10);
   const lst=Object.values(sal),cuenta={};for(const x of pend)cuenta[pvClave(x)]=(cuenta[pvClave(x)]||0)+1;
   el.innerHTML=(pend.length?pend.map(x=>{const nd=notaDePago(x,lst),f=nd.f;const bs=x.moneda==="Bs";const dup=cuenta[pvClave(x)]>1;return `<div class="pvCard" data-pv="${esc(x.id)}">${pvFoto(x)}<div style="display:grid;gap:8px;min-width:0">
-      <div><div class="cl" style="white-space:normal">${esc(x.cliente)} · Nota ${esc(x.numero||"—")}</div><div class="sub" style="white-space:normal">Reportado por <b>${esc(x.reportadoPor||x.vendedor)}</b> · ${fFecha(x.fecha)} · ${esc(pvMet(x.metodo))}${x.referencia?` · Ref. ${esc(x.referencia)}`:""}</div>
+      <div><div class="cl" style="white-space:normal">${esc(x.cliente)} · Nota ${esc(x.numero||"—")}</div><div class="sub" style="white-space:normal">Reportado por <b>${esc(x.reportadoPor||x.vendedor)}</b> · ${fFecha(x.fecha)} · ${esc(metBanco(x))}${x.referencia?` · Ref. ${esc(x.referencia)}`:""}</div>
       <div class="sub">${f?`Saldo actual de la nota: <b>${fmt(f.saldo)}</b>${nd.cambio?` <span style="color:#92400e">· la nota se volvió a cargar; el pago se aplicará a la actual</span>`:""}`:`<b style="color:var(--bad)">La nota ${esc(x.numero||"")} fue borrada de cuentas por cobrar</b>: si ya no se debe, recházalo; si se volvió a cargar con otro número, rechaza este y que lo carguen en la nota nueva.`}</div>
       ${dup?`<div class="sub"><b style="color:var(--bad)">⚠ Posible pago repetido:</b> hay otro igual (mismo cliente, nota, monto, fecha y forma de pago). Aprueba solo uno y rechaza el otro.</div>`:""}</div>
       <div class="grid2"><label class="f">${bs?"Monto en Bs":"Monto en $"}<input data-k="m" inputmode="decimal" value="${String(x.montoOriginal).replace(".",",")}"></label>${bs?`<label class="f">Tasa<input data-k="t" inputmode="decimal" value="${String(x.tasa).replace(".",",")}"></label>`:"<span></span>"}</div>
@@ -2366,10 +2376,10 @@ function pintarPorAprobar(){
             (sobra?`<br>• <b>Saldo a favor del cliente: ${fmt(sobra)}</b> (se usa en sus próximas notas)`:"")+`<br>Si está bien, toca <b>Confirmar y aprobar</b>. Si el monto está mal, corrígelo arriba.`;e.hidden=false;return;}}
       delete b.dataset.rep;b.disabled=true;b.textContent="Aprobando…";
       try{let primero=null,i=0;const n=partes.length+(sobra?1:0);
-        for(const p of partes){const ab=await db.collection("abonos").add({facturaId:p.f.id,cliente:p.f.cliente,metodo:x.metodo,montoOriginal:n>1?r2(p.usd*t):r2(m),moneda:x.moneda,tasa:x.moneda==="Bs"?t:null,montoUSD:p.usd,
+        for(const p of partes){const ab=await db.collection("abonos").add({facturaId:p.f.id,cliente:p.f.cliente,metodo:x.metodo,...(x.banco?{banco:x.banco}:{}),montoOriginal:n>1?r2(p.usd*t):r2(m),moneda:x.moneda,tasa:x.moneda==="Bs"?t:null,montoUSD:p.usd,
             referencia:x.referencia||"",fecha:x.fecha||hoy(),creado:Date.now()+i,comprobante:x.foto||null,reportadoPor:x.reportadoPor||x.vendedor||"",pagoVendId:x.id,...(n>1?{parte:(++i)+" de "+n,pagoTotalUSD:u}:{})});
           if(!primero)primero=ab;}
-        let favId=null;if(sobra){const fv=await db.collection("saldosFavor").add({cliente:f.cliente||x.cliente||"",rif:f.rif||"",montoUSD:sobra,restante:sobra,metodo:x.metodo,referencia:x.referencia||"",fecha:x.fecha||hoy(),creado:Date.now(),pagoVendId:x.id,usos:[]});favId=fv?.id||null;}
+        let favId=null;if(sobra){const fv=await db.collection("saldosFavor").add({cliente:f.cliente||x.cliente||"",rif:f.rif||"",montoUSD:sobra,restante:sobra,metodo:x.metodo,...(x.banco?{banco:x.banco}:{}),referencia:x.referencia||"",fecha:x.fecha||hoy(),creado:Date.now(),pagoVendId:x.id,usos:[]});favId=fv?.id||null;}
         await db.doc("pagosVend/"+x.id).update({estado:"aprobado",abonoId:primero?.id||null,facturaId:f.id,numero:f.numero||x.numero||"",montoOriginal:r2(m),tasa:x.moneda==="Bs"?t:null,montoUSD:u,revisado:Date.now(),
           ...(n>1?{repartido:partes.map(p=>({facturaId:p.f.id,numero:p.f.numero||"",montoUSD:p.usd})),saldoFavor:sobra||0,saldoFavorId:favId}:{})});
       }catch(er){console.error(er);b.disabled=false;b.textContent="✓ Aprobar";fail("No se pudo aprobar. Intenta de nuevo.");}};});}
@@ -2403,7 +2413,7 @@ function renderRep(){const n=pagosVend.filter(x=>x.estado==="pendiente").length;
   const nA=nuevos.filter(x=>x.estado==="aprobado").length,nR=nuevos.length-nA;
   el.innerHTML=(nuevos.length?`<div class="status ok" role="status" style="margin-bottom:8px">✓ Desde tu última visita: ${nA?`<b>${nA}</b> aprobado${nA>1?"s":""}`:""}${nA&&nR?" y ":""}${nR?`<b>${nR}</b> rechazado${nR>1?"s":""}`:""}. Salen marcados como <b>Nuevo</b>.</div>`:"")+`<div class="list">${l.slice(0,300).map(x=>`<div class="prow" style="grid-template-columns:minmax(0,1fr) auto auto;align-items:center">
     <span style="min-width:0" class="lk" role="button" tabindex="0" data-repver="${esc(x.facturaId)}" title="Ver la cuenta de esta nota"><div class="cl" style="white-space:normal">${esc(x.cliente||"")} · Nota ${esc(x.numero||"—")}</div>
-      <div class="sub" style="white-space:normal">${fFecha(x.fecha)} · ${esc(pvMet(x.metodo))}${x.referencia?" · Ref. "+esc(x.referencia):""} · cargado por <b>${esc(x.reportadoPor||x.vendedor||"")}</b>${x.revisado&&x.estado!=="pendiente"?" · revisado "+fFecha(new Date(x.revisado-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10)):""}${x.estado==="rechazado"&&x.motivo?` · <b style="color:var(--bad)">${esc(x.motivo)}</b>`:""}</div>
+      <div class="sub" style="white-space:normal">${fFecha(x.fecha)} · ${esc(metBanco(x))}${x.referencia?" · Ref. "+esc(x.referencia):""} · cargado por <b>${esc(x.reportadoPor||x.vendedor||"")}</b>${x.revisado&&x.estado!=="pendiente"?" · revisado "+fFecha(new Date(x.revisado-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10)):""}${x.estado==="rechazado"&&x.motivo?` · <b style="color:var(--bad)">${esc(x.motivo)}</b>`:""}</div>
       <div class="sub" style="margin-top:3px">${nvId.has(x.id)?'<span class="repNuevo">Nuevo</span>':""}<span class="pvEst ${esc(x.estado)}">${x.estado==="pendiente"?"⏳ Por aprobar":x.estado==="aprobado"?"✓ Aprobado":x.estado==="anulado"?"Eliminado":"Rechazado"}</span> ${pvMonto(x)}${x.estado==="anulado"&&x.anuladoPor?` · eliminado por ${esc(x.anuladoPor)}`:""}</div></span>
     <span class="num" style="font-weight:600">${fmt(x.montoUSD)}</span>
     <span style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">${x.foto&&window.BLOB?`<button type="button" data-repfoto="${esc(x.id)}">Comprobante</button>`:""}${x.estado==="pendiente"||x.estado==="aprobado"?`<button type="button" class="primary" data-reprec="${esc(x.id)}">🧾 Ver / Imprimir</button>`:""}${puedeAnularPV(x)?`<button type="button" class="ghost" data-anpv="${esc(x.id)}" style="color:var(--bad)">🗑 Eliminar</button>`:""}</span></div>`).join("")}</div>`;
@@ -2558,7 +2568,7 @@ function pdfNC(c,msgEl){const f=facturas.find(x=>x.id===c.facturaId)||{};
    Media hoja (A5 horizontal) con una copia; se engrapa a la nota del cliente. */
 /* ---------- Un pago para varias notas del mismo cliente: se eligen las notas y sale un solo recibo ---------- */
 function abrirPagoVarias(f0){const notas=saldos().filter(x=>x.saldo>0.009&&mismoCliPago(x,f0)).sort((a,b)=>String(a.fecha||"").localeCompare(String(b.fecha||""))||String(a.numero||"").localeCompare(String(b.numero||""),"es",{numeric:true}));
-  let met=metodoSel||"zelle";const sel={};sel[f0.id]=r2(saldoDisp(f0));
+  let met=metodoSel||"zelle",bco=bancoSel;const sel={};sel[f0.id]=r2(saldoDisp(f0));
   const vuelve=()=>abrirDetalle(f0.id);
   const pint=()=>{const bs=met==="bs";
     panel(`<div class="ph"><div style="min-width:0"><div class="eyebrow">${esc(f0.cliente)}</div><h2>Pagar varias notas</h2><div class="note">Marca las notas que paga el cliente con este pago. Sale un solo recibo con todas.</div></div><button class="ghost" type="button" id="pvX" aria-label="Volver">✕</button></div>
@@ -2568,6 +2578,7 @@ function abrirPagoVarias(f0){const notas=saldos().filter(x=>x.saldo>0.009&&mismo
       <input data-vm="${esc(x.id)}" inputmode="decimal" value="${on?String(sel[x.id]).replace(".",","):""}" ${on?"":"disabled"} style="width:7.5rem;text-align:right" aria-label="Monto para la nota ${esc(x.numero||"")}"></label>`;}).join("")}</div>
     <div class="card" style="gap:10px">
       <div class="chips" role="group" aria-label="Forma de pago">${METODOS.map(m=>`<button type="button" data-vmet="${m.id}" aria-pressed="${m.id===met}">${esc(m.nombre)}</button>`).join("")}</div>
+      ${bs?bancoChips(bco,"data-vbco"):""}
       <div class="grid2">${bs?'<label class="f">Tasa (Bs por $)<input id="vTasa" inputmode="decimal" placeholder="0,00"></label>':""}<label class="f">Fecha<input id="vFecha" type="date" value="${hoy()}"></label><label class="f">Referencia<input id="vRef" autocomplete="off"></label></div>
       ${esDueno?"":'<label class="f">Foto del comprobante (opcional)<input id="vFoto" type="file" accept="image/*"></label>'}
       <div id="vTot" class="status"></div><div id="vErr" class="err" hidden></div>
@@ -2579,17 +2590,19 @@ function abrirPagoVarias(f0){const notas=saldos().filter(x=>x.saldo>0.009&&mismo
       const i=document.querySelector(`[data-vm="${CSS.escape(x.id)}"]`);i.disabled=!c.checked;i.value=c.checked?String(sel[x.id]).replace(".",","):"";tot();});
     document.querySelectorAll("[data-vm]").forEach(i=>i.oninput=()=>{if(sel[i.dataset.vm]!=null)sel[i.dataset.vm]=r2(num(i.value));tot();});
     document.querySelectorAll("[data-vmet]").forEach(b=>b.onclick=()=>{met=b.dataset.vmet;pint();});
+    document.querySelectorAll("[data-vbco]").forEach(b=>b.onclick=()=>{bco=b.dataset.vbco;document.querySelectorAll("[data-vbco]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));});
     $("#vTasa")&&($("#vTasa").oninput=tot);tot();
     $("#vGo").onclick=async()=>{const e=$("#vErr");e.hidden=true;const fail=t=>{e.textContent=t;e.hidden=false;};
       const ids=Object.keys(sel);if(!ids.length)return fail("Marca al menos una nota.");
       for(const id of ids){const x=notas.find(z=>z.id===id),v=sel[id];if(!(v>0))return fail(`Escribe el monto para la nota ${x.numero||""}.`);if(v>saldoDisp(x)+0.01)return fail(`La nota ${x.numero||""} solo debe ${fmt(saldoDisp(x))}.`);}
       const tz=bs?num($("#vTasa").value):1;if(bs&&!(tz>0))return fail("Escribe la tasa del día.");
+      if(bs&&!BANCOS.includes(bco))return fail("Elige el banco donde entró el pago (Provincial, Bancamiga o Banesco).");
       const b=$("#vGo");b.disabled=true;b.textContent="Guardando…";const t=tot();const grupo="g"+Date.now().toString(36);const docs=[];
       const ref=$("#vRef").value.trim(),fecha=$("#vFecha").value||hoy();
       try{let foto=null;const file=$("#vFoto")?.files?.[0];if(file){let fo;try{fo=await achicarImg(file,1600,.85);}catch(_){fo=file;}foto=(await assets.upload(fo)).id;}
         const quien=String(window.PERFIL?.email||"").split("@")[0];let i=0;
         for(const id of ids.sort((a,b)=>notas.findIndex(z=>z.id===a)-notas.findIndex(z=>z.id===b))){const x=notas.find(z=>z.id===id),v=sel[id];
-          const comun={metodo:met,moneda:bs?"Bs":"USD",tasa:bs?tz:null,montoOriginal:bs?r2(v*tz):v,montoUSD:v,referencia:ref,fecha,creado:Date.now()+i,grupo,pagoTotalUSD:t,parte:(++i)+" de "+ids.length};
+          const comun={metodo:met,moneda:bs?"Bs":"USD",tasa:bs?tz:null,...(bs?{banco:bco}:{}),montoOriginal:bs?r2(v*tz):v,montoUSD:v,referencia:ref,fecha,creado:Date.now()+i,grupo,pagoTotalUSD:t,parte:(++i)+" de "+ids.length};
           if(esDueno){const r=await db.collection("abonos").add({facturaId:x.id,cliente:x.cliente,...comun});docs.push({id:r?.id,facturaId:x.id,cliente:x.cliente,...comun});}
           else{const d={estado:"pendiente",facturaId:x.id,numero:x.numero||"",cliente:x.cliente||"",vendedor:x.vendedor||"",email:window.PERFIL?.email||"",reportadoPor:quien.charAt(0).toUpperCase()+quien.slice(1),foto,...comun};
             const r=await db.collection("pagosVend").add(d);docs.push({id:r?.id,...d});}}
@@ -2630,7 +2643,7 @@ function pdfRecibo(x,tipo,msgEl){if(!x)return;const {f,pend,antes,despues}=recib
       if(esNC){fila("Motivo:",ncMotivo(x.motivo));
         if((x.items||[]).length)fila("Devolución:",x.items.map(i=>`${Number(i.cantidad)} × ${i.referencia||i.codigo} ${i.descripcion||""} (${fmtP(i.precioUnit)} c/u)`).join("; "));
         if(x.detalle)fila("Detalle:",x.detalle);}
-      else{fila("Forma de pago:",pvMet(x.metodo));
+      else{fila("Forma de pago:",metBanco(x));
         if(x.moneda==="Bs")fila("Monto en Bs:",fmtBs(x.montoOriginal)+"  a tasa "+String(x.tasa).replace(".",",")+" Bs/$");
         if(x.referencia)fila("Referencia:",x.referencia);
         if(x.reportadoPor)fila("Recibido por:",x.reportadoPor);}
@@ -2655,7 +2668,7 @@ function reciboHTML(x,tipo){const {f,pend,antes,despues}=reciboDatos(x,tipo);con
   if(esNC){filas.push(fila("Motivo:",ncMotivo(x.motivo)));
     if((x.items||[]).length)filas.push(fila("Devolución:",x.items.map(i=>`${Number(i.cantidad)} × ${i.referencia||i.codigo} ${i.descripcion||""} (${fmtP(i.precioUnit)} c/u)`).join("; ")));
     if(x.detalle)filas.push(fila("Detalle:",x.detalle));}
-  else{filas.push(fila("Forma de pago:",pvMet(x.metodo)));
+  else{filas.push(fila("Forma de pago:",metBanco(x)));
     if(x.moneda==="Bs")filas.push(fila("Monto en Bs:",fmtBs(x.montoOriginal)+"  a tasa "+String(x.tasa).replace(".",",")+" Bs/$"));
     if(x.referencia)filas.push(fila("Referencia:",x.referencia));
     if(x.reportadoPor)filas.push(fila("Recibido por:",x.reportadoPor));}
@@ -2670,7 +2683,7 @@ function reciboHTML(x,tipo){const {f,pend,antes,despues}=reciboDatos(x,tipo);con
 function reciboMultiHTML(l,tipo){const D=reciboDatosMulti(l,tipo),x=l[0],f=D[0].f,pend=D.some(d=>d.pend),fv=favDePago(x),logo=$(".logo")?.src||"";
   const tot=r2(l.reduce((a,y)=>a+(Number(y.montoUSD)||0),0)+(fv?Number(fv.montoUSD)||0:0));
   const fila=(k,v)=>`<b>${esc(k)}</b><span>${esc(String(v||"—"))}</span>`;const filas=[fila("Cliente:",x.cliente||f.cliente)];
-  if(f.rif)filas.push(fila("RIF / C.I.:",fmtRif(f.rif)));filas.push(fila("Forma de pago:",pvMet(x.metodo)));
+  if(f.rif)filas.push(fila("RIF / C.I.:",fmtRif(f.rif)));filas.push(fila("Forma de pago:",metBanco(x)));
   if(x.moneda==="Bs")filas.push(fila("Monto en Bs:",fmtBs(r2(tot*(Number(x.tasa)||0)))+"  a tasa "+String(x.tasa).replace(".",",")+" Bs/$"));
   if(x.referencia)filas.push(fila("Referencia:",x.referencia));if(x.reportadoPor)filas.push(fila("Recibido por:",x.reportadoPor));
   return `<div class="hojaDoc recHoja"><div class="recCopia"><div class="phead"><div style="display:flex;gap:12px;align-items:center">${logo?`<img src="${logo}" alt="">`:""}<div><div style="font-size:14px;font-weight:700">DISTRIBUIDORA BELIDAI 18, C.A.</div><div>RIF J-50222387-8</div></div></div>
@@ -2692,7 +2705,7 @@ function pdfReciboMulti(l,tipo,msgEl){const D=reciboDatosMulti(l,tipo),x=l[0],f=
     y+=17;d.setLineWidth(.5);d.line(M,y,X1,y);y+=6;
     if(pend){d.setFillColor(255,243,205);d.rect(M,y-4,X1-M,7,"F");d.setFont("helvetica","bold");d.setFontSize(9);d.setTextColor(146,64,14);d.text("PAGO RECIBIDO, POR CONFIRMAR: se descuenta del saldo al verificarse.",M+2,y+0.8);d.setTextColor(0);y+=8;}
     const fila=(k,v)=>{d.setFont("helvetica","bold");d.setFontSize(9.5);d.text(k,M,y);d.setFont("helvetica","normal");d.text(String(v||"—"),M+34,y);y+=4.8;};
-    fila("Cliente:",x.cliente||f.cliente);if(f.rif)fila("RIF / C.I.:",fmtRif(f.rif));fila("Forma de pago:",pvMet(x.metodo));
+    fila("Cliente:",x.cliente||f.cliente);if(f.rif)fila("RIF / C.I.:",fmtRif(f.rif));fila("Forma de pago:",metBanco(x));
     if(x.moneda==="Bs")fila("Monto en Bs:",fmtBs(r2(tot*(Number(x.tasa)||0)))+"  a tasa "+String(x.tasa).replace(".",",")+" Bs/$");
     if(x.referencia)fila("Referencia:",x.referencia);if(x.reportadoPor)fila("Recibido por:",x.reportadoPor);
     y+=1;const cx=[M,M+30,M+62,M+108,M+144],cw=X1;const head=()=>{d.setFillColor(235,235,235);d.rect(M,y-3.8,X1-M,5.6,"F");d.setFont("helvetica","bold");d.setFontSize(8.5);
