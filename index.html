@@ -2378,6 +2378,17 @@ function notaDePago(x,lista){lista=lista||saldos();const f=lista.find(z=>z.id===
   const g=lista.find(z=>String(z.numero||"").trim()===n&&mismoCliPago(z,x))||lista.find(z=>String(z.numero||"").trim()===n);
   return g?{f:g,cambio:true}:{f:null};}
 const pvClave=x=>[kName(x.cliente),x.numero,x.metodo,r2(x.montoUSD),x.fecha,String(x.referencia||"").trim()].join("|");
+/* "Ver nota" dentro de Pagos por aprobar: la nota de entrega completa (si se hizo en el programa)
+   o el resumen de la nota de cuentas por cobrar, más los abonos que ya tiene */
+const paAbiertas=new Set();
+function paNotaHTML(f){if(!f)return "";
+  const nt=typeof notaDeFactura==="function"&&typeof notasEnt!=="undefined"?notaDeFactura(f):null;
+  const ab=abonos.filter(a=>a.facturaId===f.id).sort((a,b)=>(a.fecha||"").localeCompare(b.fecha||"")||(a.creado||0)-(b.creado||0));
+  const nc=(typeof notasCred!=="undefined"?notasCred:[]).filter(c=>c.facturaId===f.id&&c.estado!=="rechazada");
+  const ve=venceDe(f);
+  const res=`<div class="summary" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:0"><div><span class="eyebrow">Monto nota</span><span class="mid num">${fmt(f.montoUSD)}</span><span class="note">${fFecha(f.fecha)}</span></div><div><span class="eyebrow">Ya abonado</span><span class="mid num">${fmt(f.abonado||0)}</span></div><div><span class="eyebrow">Saldo</span><span class="mid num" style="color:var(--bad)">${fmt(f.saldo)}</span></div><div><span class="eyebrow">Vence</span><span class="mid">${ve?fFecha(ve):"—"}</span><span class="note">${esc(f.vendedor||"")}</span></div></div>`;
+  const movs=ab.length||nc.length?`<div class="list" style="margin-top:8px">${ab.map(a=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto;cursor:default"><span style="min-width:0"><div class="cl">Abono · ${fFecha(a.fecha)}</div><div class="sub" style="white-space:normal">${esc(metBanco(a))}${a.metodo==="bs"&&a.montoOriginal?` · ${fmtBs(a.montoOriginal)} a ${String(a.tasa).replace(".",",")}`:""}${a.referencia?` · Ref. ${esc(a.referencia)}`:""}</div></span><span class="num" style="font-weight:600">${fmt(a.montoUSD)}</span></div>`).join("")}${nc.map(c=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto;cursor:default"><span style="min-width:0"><div class="cl">Nota de crédito ${esc(c.numero||"")} · ${fFecha(c.fecha)}</div><div class="sub">${esc(c.detalle||c.motivo||"")}${c.estado==="pendiente"?" · por aprobar":""}</div></span><span class="num" style="font-weight:600">${fmt(c.montoUSD)}</span></div>`).join("")}</div>`:'<div class="note" style="margin-top:6px">Esta nota no tiene abonos todavía.</div>';
+  return `<div style="display:grid;gap:8px;margin-top:4px;border-top:1px solid var(--line);padding-top:10px">${res}${movs}${nt?`<div class="hojaWrap">${neHTML(nt)}</div>`:'<div class="note">Esta nota no se hizo en el programa (viene de Profit), por eso no se ven los productos.</div>'}</div>`;}
 function pintarPorAprobar(){
   const el=$("#paLista");if(!el||el.contains(document.activeElement)&&document.activeElement.tagName==="INPUT")return;
   const sal={};for(const f of saldos())sal[f.id]=f;
@@ -2390,13 +2401,16 @@ function pintarPorAprobar(){
       ${dup?`<div class="sub"><b style="color:var(--bad)">⚠ Posible pago repetido:</b> hay otro igual (mismo cliente, nota, monto, fecha y forma de pago). Aprueba solo uno y rechaza el otro.</div>`:""}</div>
       <div class="grid2"><label class="f">${bs?"Monto en Bs":"Monto en $"}<input data-k="m" inputmode="decimal" value="${String(x.montoOriginal).replace(".",",")}"></label>${bs?`<label class="f">Tasa<input data-k="t" inputmode="decimal" value="${String(x.tasa).replace(".",",")}"></label>`:"<span></span>"}</div>
       <div class="note" data-k="u">= <b>${fmt(x.montoUSD)}</b></div>
-      <div class="toolbar"><input data-k="mot" placeholder="Motivo si lo rechazas" style="flex:1;min-width:140px"><button type="button" data-a="no">Rechazar</button><button type="button" class="primary" data-a="si">✓ Aprobar</button></div>
-      <div class="err" data-k="err" hidden></div></div></div>`;}).join(""):`<div class="list"><div class="empty"><strong>No hay pagos por aprobar</strong><span>✓ Todo al día.</span></div></div>`)
+      <div class="toolbar"><input data-k="mot" placeholder="Motivo si lo rechazas" style="flex:1;min-width:140px">${f?`<button type="button" data-a="ver">${paAbiertas.has(x.id)?"Ocultar nota":"📄 Ver nota"}</button>`:""}<button type="button" data-a="no">Rechazar</button><button type="button" class="primary" data-a="si">✓ Aprobar</button></div>
+      <div class="err" data-k="err" hidden></div></div><div data-k="nv" style="grid-column:1/-1;min-width:0"${paAbiertas.has(x.id)?"":" hidden"}>${paAbiertas.has(x.id)?paNotaHTML(f):""}</div></div>`;}).join(""):`<div class="list"><div class="empty"><strong>No hay pagos por aprobar</strong><span>✓ Todo al día.</span></div></div>`)
     +(hechos.length?`<h3 style="font-size:1rem;margin-top:6px">Últimos revisados</h3><div class="list">${hechos.map(x=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto;cursor:default"><span style="min-width:0"><div class="cl" style="white-space:normal">${esc(x.cliente)} · Nota ${esc(x.numero||"—")}</div><div class="sub" style="white-space:normal">${esc(x.reportadoPor||x.vendedor)} · ${pvMonto(x)}${x.motivo?` · ${esc(x.motivo)}`:""}</div></span><span class="pvEst ${esc(x.estado)}">${x.estado==="aprobado"?"✓ Aprobado":"Rechazado"}</span></div>`).join("")}</div>`:"");
   el.querySelectorAll(".pvCard[data-pv]").forEach(card=>{const x=pagosVend.find(p=>p.id===card.dataset.pv);if(!x)return;const q=k=>card.querySelector(`[data-k="${k}"]`);
     const usd=()=>{const m=num(q("m").value),t=x.moneda==="Bs"?num(q("t").value):1;return m>0&&t>0?r2(m/t):0;};
     card.querySelectorAll('input[data-k="m"],input[data-k="t"]').forEach(i=>i.oninput=()=>{q("u").innerHTML=`= <b>${fmt(usd())}</b>`;});
     const fail=t=>{q("err").className="err";q("err").textContent=t;q("err").hidden=false;};
+    const bv=card.querySelector('[data-a="ver"]');if(bv)bv.onclick=()=>{const nv=q("nv"),ab=!paAbiertas.has(x.id);
+      if(ab){paAbiertas.add(x.id);nv.innerHTML=paNotaHTML(notaDePago(x).f);nv.hidden=false;bv.textContent="Ocultar nota";nv.scrollIntoView({block:"nearest",behavior:"smooth"});}
+      else{paAbiertas.delete(x.id);nv.hidden=true;nv.innerHTML="";bv.textContent="📄 Ver nota";}};
     card.querySelector('[data-a="no"]').onclick=async e=>{const b=e.target;b.disabled=true;
       try{await db.doc("pagosVend/"+x.id).update({estado:"rechazado",motivo:q("mot").value.trim(),revisado:Date.now()});}catch(er){b.disabled=false;fail("No se pudo guardar. Intenta de nuevo.");}};
     card.querySelector('[data-a="si"]').onclick=async e=>{const b=e.target;q("err").hidden=true;
