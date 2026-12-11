@@ -2803,11 +2803,15 @@ function abrirNCLista(){panel(`<div class="ph"><div><div class="eyebrow">Cuentas
     $("#ncRes").innerHTML=r.length?`<div class="list">${r.map(f=>`<button type="button" class="prow" data-ncf="${esc(f.id)}" style="grid-template-columns:minmax(0,1fr) auto;text-align:left;width:100%"><span><div class="cl">${esc(f.cliente)}</div><div class="sub">Nota ${esc(f.numero||"")} · ${fFecha(f.fecha)}</div></span><span class="num">${fmt(f.saldo)}</span></button>`).join("")}</div>`:'<div class="note">No hay notas con saldo que coincidan.</div>';
     $("#ncRes").querySelectorAll("[data-ncf]").forEach(b=>b.onclick=()=>{detId=b.dataset.ncf;abrirNC(b.dataset.ncf);});};
   pintarNCLista();}
+/* "Ver nota" en notas de crédito por aprobar: la nota de venta a la que se le aplica (resumen, abonos y nota de entrega) */
+const ncAbiertas=new Set();
+function ncNotaHTML(c){const f=saldos().find(z=>z.id===c.facturaId);return f?paNotaHTML(f):'<div class="note" style="margin-top:6px">La nota de venta ya no está en cuentas por cobrar.</div>';}
 function pintarNCLista(){const el=$("#ncLista");if(!el)return;
   const pend=notasCred.filter(c=>c.estado==="pendiente");
   const pendHtml=pend.length?`<div class="card" style="border-color:var(--warn);margin-bottom:10px"><b>⏳ Por aprobar (${pend.length})</b><div class="list">${pend.map(c=>`<div class="prow" style="grid-template-columns:5.2rem minmax(0,1fr) auto auto;align-items:center"><span class="mono" style="font-weight:600">${esc(c.numero||"")}</span>
     <span style="min-width:0" class="lk" role="button" tabindex="0" data-ncver="${esc(c.facturaId)}"><div class="cl">${esc(c.cliente||"")}</div><div class="sub">${fFecha(c.fecha)} · nota ${esc(c.notaNumero||"")} · ${esc(ncMotivo(c.motivo))}${c.creadoPor?" · por "+esc(String(c.creadoPor).split("@")[0]):""}${(c.items||[]).length?" · "+c.items.map(i=>`${Number(i.cantidad)} × ${esc(i.referencia||i.codigo)}`).join(", "):""}${c.detalle?" · "+esc(c.detalle):""}</div></span>
-    <span class="num">${fmt(c.montoUSD)}</span><span style="display:flex;gap:4px">${esDueno?`<button type="button" class="primary" data-ncok="${esc(c.id)}">Aprobar</button><button type="button" data-ncno="${esc(c.id)}">Rechazar</button>`:'<span class="note">Esperando al dueño</span>'}</span></div>`).join("")}</div></div>`:"";
+    <span class="num">${fmt(c.montoUSD)}</span><span style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><button type="button" data-ncvn="${esc(c.id)}">${ncAbiertas.has(c.id)?"Ocultar nota":"📄 Ver nota"}</button>${esDueno?`<button type="button" class="primary" data-ncok="${esc(c.id)}">Aprobar</button><button type="button" data-ncno="${esc(c.id)}">Rechazar</button>`:'<span class="note">Esperando al dueño</span>'}</span>
+    <div data-ncnv="${esc(c.id)}" style="grid-column:1/-1;min-width:0"${ncAbiertas.has(c.id)?"":" hidden"}>${ncAbiertas.has(c.id)?ncNotaHTML(c):""}</div></div>`).join("")}</div></div>`:"";
   const l=[...notasCred].filter(c=>c.estado!=="pendiente").sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")||(b.creado||0)-(a.creado||0));
   const mes=hoy().slice(0,7),tm=r2(l.filter(c=>c.estado!=="rechazada"&&(c.fecha||"").startsWith(mes)).reduce((x,c)=>x+(Number(c.montoUSD)||0),0));
   el.innerHTML=pendHtml+(l.length?`<div class="note" style="margin:4px 0">Este mes: ${fmt(tm)} en ${l.filter(c=>(c.fecha||"").startsWith(mes)).length} nota(s) de crédito.</div><div class="list">${l.slice(0,200).map(c=>`<div class="prow" style="grid-template-columns:5.2rem minmax(0,1fr) auto auto;align-items:center"><span class="mono" style="font-weight:600">${esc(c.numero||"")}</span>
@@ -2815,6 +2819,9 @@ function pintarNCLista(){const el=$("#ncLista");if(!el)return;
     :(pend.length?"":'<div class="list"><div class="empty">Todavía no hay notas de crédito.</div></div>'));
   ncBindAprobar(el);
   el.querySelectorAll("[data-ncver]").forEach(x=>x.onclick=()=>abrirDetalle(x.dataset.ncver));
+  el.querySelectorAll("[data-ncvn]").forEach(b=>b.onclick=()=>{const id=b.dataset.ncvn,c=notasCred.find(x=>x.id===id);if(!c)return;const nv=el.querySelector(`[data-ncnv="${CSS.escape(id)}"]`);
+    if(ncAbiertas.has(id)){ncAbiertas.delete(id);nv.hidden=true;nv.innerHTML="";b.textContent="📄 Ver nota";}
+    else{ncAbiertas.add(id);nv.innerHTML=ncNotaHTML(c);nv.hidden=false;b.textContent="Ocultar nota";nv.scrollIntoView({block:"nearest",behavior:"smooth"});}});
   el.querySelectorAll("[data-ncpdf]").forEach(b=>b.onclick=()=>{const c=notasCred.find(x=>x.id===b.dataset.ncpdf);if(c)pdfNC(c,$("#ncMsg"));});}
 $("#btnNC").onclick=abrirNCLista;
 
