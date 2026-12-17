@@ -1643,6 +1643,11 @@ async function guardarAbono(f){
   if(bs&&!(t>0))return fail("Escribe la tasa del día para pasar los bolívares a dólares.");
   if(bs&&!BANCOS.includes(bancoSel))return fail("Elige el banco donde entró el pago (Provincial, Bancamiga o Banesco).");
   const usd=r2(m/t);const btn=$("#aGuardar");const lbl=esDueno?"Registrar abono":"Enviar para aprobar";
+  {const ref=$("#aRef").value.trim(),fe=$("#aFecha").value||hoy();
+   const rp=pagosRepetidos({cliente:f.cliente,facturaId:f.id,metodo:metodoSel,moneda:bs?"Bs":"USD",montoOriginal:m,montoUSD:usd,referencia:ref,fecha:fe});
+   const fd=[m,metodoSel,ref,fe,f.id].join("|");
+   if(rp.length&&btn.dataset.dup!==fd){btn.dataset.dup=fd;delete btn.dataset.rep;btn.textContent="Es otro pago: "+(esDueno?"registrar":"enviar")+" igual";
+     err.className="err";err.innerHTML=avisoRepetidoHTML(rp)+"<br>Revísalo antes de seguir. Si de verdad es <b>otro pago</b>, toca el botón otra vez.";err.hidden=false;return;}}
   let partes=[{f,usd:Math.min(usd,f.saldo)}],sobra=0,completo=false;
   if(usd>f.saldo+0.01){const r=repartoPago(f,usd);
     /* Pago mayor que todo lo que debe: Carmen/Skarlet lo mandan completo por aprobar (al aprobarlo se reparte y lo que sobre queda a favor);
@@ -2356,6 +2361,11 @@ function abrirReportar(fid){
     if(bs&&!(t>0))return fail("Escribe la tasa que usaste.");
     if(!file)return fail("Sube la foto del comprobante.");
     const usd=r2(m/t);if(usd>f.saldo+0.01)return fail(`El pago (${fmt(usd)}) es mayor que el saldo de la nota (${fmt(f.saldo)}). Revisa el monto y la tasa.`);
+    {const b=$("#vpGo"),ref=$("#vpRef").value.trim(),fe=$("#vpFecha").value||hoy();
+     const rp=pagosRepetidos({cliente:f.cliente,facturaId:f.id,metodo:met,moneda:bs?"Bs":"USD",montoOriginal:m,montoUSD:usd,referencia:ref,fecha:fe});
+     const fd=[m,met,ref,fe,f.id].join("|");
+     if(rp.length&&b.dataset.dup!==fd){b.dataset.dup=fd;b.textContent="Es otro pago: enviar igual";
+       err.innerHTML=avisoRepetidoHTML(rp)+"<br>Revísalo antes de seguir. Si de verdad es <b>otro pago</b>, toca el botón otra vez.";err.hidden=false;return;}}
     const b=$("#vpGo");b.disabled=true;b.textContent="Enviando…";
     try{let fo;try{fo=await achicarImg(file,1600,.85);}catch(e){fo=file;}
       const up=await assets.upload(fo);
@@ -2378,6 +2388,37 @@ function notaDePago(x,lista){lista=lista||saldos();const f=lista.find(z=>z.id===
   const g=lista.find(z=>String(z.numero||"").trim()===n&&mismoCliPago(z,x))||lista.find(z=>String(z.numero||"").trim()===n);
   return g?{f:g,cambio:true}:{f:null};}
 const pvClave=x=>[kName(x.cliente),x.numero,x.metodo,r2(x.montoUSD),x.fecha,String(x.referencia||"").trim()].join("|");
+/* ---------- Aviso de pago repetido ----------
+   Antes de guardar, enviar o aprobar un pago se busca si ya hay otro igual, por aprobar o ya registrado:
+   • la misma referencia (aunque sea de otro cliente), o
+   • el mismo cliente, la misma forma de pago y el mismo monto, con fecha a 3 días o menos.
+   Si los dos tienen referencia y son distintas, se toman como pagos diferentes. */
+const refNorm=s=>String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/^0+/,"");
+function mismaRef(a,b){a=refNorm(a);b=refNorm(b);if(a.length<4||b.length<4)return false;if(a===b)return true;
+  const c=a.length<b.length?a:b,l=a.length<b.length?b:a;return c.length>=6&&l.endsWith(c);}
+const diasEntre=(a,b)=>{const x=Date.parse(a),y=Date.parse(b);return isNaN(x)||isNaN(y)?99:Math.abs(x-y)/864e5;};
+/* Monto total del pago en su moneda (si se repartió en varias notas, el total de todas) */
+function totPago(x){const tu=Number(x.pagoTotalUSD)||0;
+  if(x.moneda==="Bs")return r2(tu&&x.tasa?tu*Number(x.tasa):Number(x.montoOriginal)||0);
+  return r2(tu||Number(x.montoUSD)||0);}
+function pagosRepetidos(p,excl){excl=excl||{};const cli=kName(p.cliente),tp=totPago(p),rp=refNorm(p.referencia);
+  const facs=new Set([p.facturaId,...(p.facturaIds||[])].filter(Boolean));
+  const igualMonto=x=>{if((x.moneda||"USD")!==(p.moneda||"USD"))return false;const t=totPago(x);return Math.abs(t-tp)<=Math.max(0.02,tp*0.002);};
+  const cands=[...pagosVend.filter(x=>x.estado==="pendiente"&&x.id!==excl.pvId).map(x=>({tipo:"pend",x})),
+    ...abonos.filter(a=>!a.saldoFavorId&&!(excl.pvId&&a.pagoVendId===excl.pvId)).map(x=>({tipo:"reg",x}))];
+  const vistos=new Set(),hs=[];
+  for(const h of cands){const x=h.x;if(p.grupo&&x.grupo===p.grupo)continue;
+    const porRef=!!rp&&mismaRef(p.referencia,x.referencia);
+    const refsDistintas=rp.length>=4&&refNorm(x.referencia).length>=4&&!porRef;
+    const porDatos=!refsDistintas&&(kName(x.cliente)===cli||facs.has(x.facturaId))&&x.metodo===p.metodo&&igualMonto(x)&&diasEntre(x.fecha,p.fecha)<=3;
+    if(!porRef&&!porDatos)continue;
+    const k=(x.grupo||x.pagoVendId||h.tipo+x.id);if(vistos.has(k))continue;vistos.add(k);hs.push({...h,porRef});}
+  return hs;}
+function avisoRepetidoHTML(hs){
+  return `<b style="color:var(--bad)">⚠ Ya va… parece que este pago ya fue reportado:</b><br>`+hs.slice(0,3).map(h=>{const x=h.x;
+    const nro=x.numero||(facturas.find(f=>f.id===x.facturaId)||{}).numero||"";const t=totPago(x);
+    return `• <b>${h.tipo==="pend"?"Por aprobar":"Ya registrado"}</b>: ${esc(x.cliente||"")}${nro?" · nota "+esc(nro):""} · ${esc(metBanco(x))} · ${x.moneda==="Bs"?fmtBs(t):fmt(t)} · ${fFecha(x.fecha)}${x.referencia?" · Ref. "+esc(x.referencia):""}${x.reportadoPor?` · cargado por <b>${esc(x.reportadoPor)}</b>`:""}${h.porRef?" <b>(misma referencia)</b>":""}`;}).join("<br>")
+    +(hs.length>3?`<br>• y ${hs.length-3} más`:"");}
 /* "Ver nota" dentro de Pagos por aprobar: la nota de entrega completa (si se hizo en el programa)
    o el resumen de la nota de cuentas por cobrar, más los abonos que ya tiene */
 const paAbiertas=new Set();
@@ -2394,11 +2435,11 @@ function pintarPorAprobar(){
   const sal={};for(const f of saldos())sal[f.id]=f;
   const pend=pagosVend.filter(x=>x.estado==="pendiente").sort((a,b)=>(a.creado||0)-(b.creado||0));
   const hechos=pagosVend.filter(x=>x.estado!=="pendiente").sort((a,b)=>(b.revisado||0)-(a.revisado||0)).slice(0,10);
-  const lst=Object.values(sal),cuenta={};for(const x of pend)cuenta[pvClave(x)]=(cuenta[pvClave(x)]||0)+1;
-  el.innerHTML=(pend.length?pend.map(x=>{const nd=notaDePago(x,lst),f=nd.f;const bs=x.moneda==="Bs";const dup=cuenta[pvClave(x)]>1;return `<div class="pvCard" data-pv="${esc(x.id)}">${pvFoto(x)}<div style="display:grid;gap:8px;min-width:0">
+  const lst=Object.values(sal),repe={};for(const x of pend)repe[x.id]=pagosRepetidos(x,{pvId:x.id});
+  el.innerHTML=(pend.length?pend.map(x=>{const nd=notaDePago(x,lst),f=nd.f;const bs=x.moneda==="Bs";const dup=repe[x.id].length;return `<div class="pvCard" data-pv="${esc(x.id)}">${pvFoto(x)}<div style="display:grid;gap:8px;min-width:0">
       <div><div class="cl" style="white-space:normal">${esc(x.cliente)} · Nota ${esc(x.numero||"—")}</div><div class="sub" style="white-space:normal">Reportado por <b>${esc(x.reportadoPor||x.vendedor)}</b> · ${fFecha(x.fecha)} · ${esc(metBanco(x))}${x.referencia?` · Ref. ${esc(x.referencia)}`:""}</div>
       <div class="sub">${f?`Saldo actual de la nota: <b>${fmt(f.saldo)}</b>${nd.cambio?` <span style="color:#92400e">· la nota se volvió a cargar; el pago se aplicará a la actual</span>`:""}`:`<b style="color:var(--bad)">La nota ${esc(x.numero||"")} fue borrada de cuentas por cobrar</b>: si ya no se debe, recházalo; si se volvió a cargar con otro número, rechaza este y que lo carguen en la nota nueva.`}</div>
-      ${dup?`<div class="sub"><b style="color:var(--bad)">⚠ Posible pago repetido:</b> hay otro igual (mismo cliente, nota, monto, fecha y forma de pago). Aprueba solo uno y rechaza el otro.</div>`:""}</div>
+      ${dup?`<div class="sub" style="white-space:normal;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px">${avisoRepetidoHTML(repe[x.id])}<br>Si es el mismo pago, <b>rechaza este</b> (motivo: repetido). Aprueba solo uno.</div>`:""}</div>
       <div class="grid2"><label class="f">${bs?"Monto en Bs":"Monto en $"}<input data-k="m" inputmode="decimal" value="${String(x.montoOriginal).replace(".",",")}"></label>${bs?`<label class="f">Tasa<input data-k="t" inputmode="decimal" value="${String(x.tasa).replace(".",",")}"></label>`:"<span></span>"}</div>
       <div class="note" data-k="u">= <b>${fmt(x.montoUSD)}</b></div>
       <div class="toolbar"><input data-k="mot" placeholder="Motivo si lo rechazas" style="flex:1;min-width:140px">${f?`<button type="button" data-a="ver">${paAbiertas.has(x.id)?"Ocultar nota":"📄 Ver nota"}</button>`:""}<button type="button" data-a="no">Rechazar</button><button type="button" class="primary" data-a="si">✓ Aprobar</button></div>
@@ -2418,6 +2459,8 @@ function pintarPorAprobar(){
       const m=num(q("m").value),t=x.moneda==="Bs"?num(q("t").value):1,u=usd();
       if(!(u>0))return fail("Revisa el monto y la tasa.");
       if(f.saldo<=0)return fail("Esta nota ya está pagada.");
+      if(pagosRepetidos(x,{pvId:x.id}).length&&b.dataset.dup!=="1"){b.dataset.dup="1";b.textContent="Es otro pago: aprobar igual";
+        return fail("⚠ Este pago parece repetido (mira el aviso en rojo). Si estás seguro de que es otro pago, toca otra vez para aprobarlo.");}
       /* Pago mayor que el saldo: el resto va a las otras notas del cliente y lo que sobre queda como saldo a favor */
       let partes=[{f,usd:r2(Math.min(u,f.saldo))}],sobra=0;
       if(u>f.saldo+0.01){const r=repartoPago(f,u);partes=r.partes;sobra=r.sobra;
@@ -2649,6 +2692,11 @@ function abrirPagoVarias(f0){const notas=saldos().filter(x=>x.saldo>0.009&&mismo
       for(const id of ids){const x=notas.find(z=>z.id===id),v=sel[id];if(!(v>0))return fail(`Escribe el monto para la nota ${x.numero||""}.`);if(v>saldoDisp(x)+0.01)return fail(`La nota ${x.numero||""} solo debe ${fmt(saldoDisp(x))}.`);}
       const tz=bs?num($("#vTasa").value):1;if(bs&&!(tz>0))return fail("Escribe la tasa del día.");
       if(bs&&!BANCOS.includes(bco))return fail("Elige el banco donde entró el pago (Provincial, Bancamiga o Banesco).");
+      {const b=$("#vGo"),tt=r2(ids.reduce((a,id)=>a+(Number(sel[id])||0),0)),ref=$("#vRef").value.trim(),fe=$("#vFecha").value||hoy();
+       const rp=pagosRepetidos({cliente:f0.cliente,facturaIds:ids,metodo:met,moneda:bs?"Bs":"USD",montoOriginal:bs?r2(tt*tz):tt,montoUSD:tt,referencia:ref,fecha:fe});
+       const fd=[tt,met,ref,fe,ids.join(",")].join("|");
+       if(rp.length&&b.dataset.dup!==fd){b.dataset.dup=fd;b.textContent="Es otro pago: "+(esDueno?"registrar":"enviar")+" igual";
+         e.innerHTML=avisoRepetidoHTML(rp)+"<br>Revísalo antes de seguir. Si de verdad es <b>otro pago</b>, toca el botón otra vez.";e.hidden=false;return;}}
       const b=$("#vGo");b.disabled=true;b.textContent="Guardando…";const t=tot();const grupo="g"+Date.now().toString(36);const docs=[];
       const ref=$("#vRef").value.trim(),fecha=$("#vFecha").value||hoy();
       try{let foto=null;const file=$("#vFoto")?.files?.[0];if(file){let fo;try{fo=await achicarImg(file,1600,.85);}catch(_){fo=file;}foto=(await assets.upload(fo)).id;}
