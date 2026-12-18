@@ -3014,36 +3014,65 @@ function comMapa(){
   for(const v in r)for(const m in r[v])r[v][m].sort((a,b)=>(a.fecha||"").localeCompare(b.fecha||""));
   comMemo={a:abonos,f:facturas,n:notasCred,r};return r;}
 const comLista=(v,m)=>(comMapa()[v]||{})[m]||[];
+/* Pagos de comisión: un vendedor puede cobrar su comisión varias veces en el mes (por ejemplo cada semana).
+   Cada pago lleva un CORTE (fecha hasta la que se le paga): cubre las notas que entraron a la comisión
+   desde el corte anterior hasta ese día. Los pagos viejos sin corte usan su fecha de pago como corte. */
+const comFechaItem=a=>a._pagadaEl||a.fecha||"";
+const comCorte=d=>d.corte||d.fecha||"";
+function comPagosDe(v,m){return comPagos.filter(d=>d.tipo==="pagoComision"&&d.vendedor===v&&d.mes===m).sort((x,y)=>comCorte(x).localeCompare(comCorte(y))||(x.creado||0)-(y.creado||0));}
+function comEstado(v,m){const pct=Number(comTasas[v])||0,lst=comLista(v,m),pg=comPagosDe(v,m);
+  const cobrado=r2(lst.reduce((x,a)=>x+(Number(a.montoUSD)||0),0)),com=r2(cobrado*pct/100);
+  const pagado=r2(pg.reduce((x,d)=>x+(Number(d.monto)||0),0)),ult=pg.length?comCorte(pg[pg.length-1]):"";
+  const pend=lst.filter(a=>!ult||comFechaItem(a)>ult),cobPend=r2(pend.reduce((x,a)=>x+(Number(a.montoUSD)||0),0));
+  const falta=r2(Math.max(0,com-pagado));
+  return {pct,lst,pg,cobrado,com,pagado,ult,pend,cobPend,comPend:r2(cobPend*pct/100),falta,
+    est:!pg.length?(com>0?"por":""):falta>0.009?"parcial":"pagada"};}
 function comDatos(){const m=comMes,fv={};for(const f of facturas)fv[f.id]=(f.vendedor||"").trim()||"Sin vendedor";
-  const g={};for(const v of new Set(Object.values(fv)))g[v]=r2(comLista(v,m).reduce((x,a)=>x+(Number(a.montoUSD)||0),0));
-  return Object.entries(g).filter(([v])=>v!=="Sin vendedor").map(([v,c])=>{const pct=Number(comTasas[v])||0;const pg=comPagoDe(v,m);return {v,cobrado:r2(c),pct,com:r2(c*pct/100),pagado:pg};}).sort((a,b)=>b.cobrado-a.cobrado||a.v.localeCompare(b.v,"es"));}
-const comPagoId=(v,m)=>"comision-"+m+"-"+String(v).replace(/[^A-Za-z0-9]/g,"_");
-function comPagoDe(v,m){return comPagos.find(d=>d.id===comPagoId(v,m))||null;}
-/* Comisiones de meses anteriores que todavía no se han pagado */
+  return [...new Set(Object.values(fv))].filter(v=>v!=="Sin vendedor").map(v=>{const e=comEstado(v,m);return {v,cobrado:e.cobrado,pct:e.pct,com:e.com,pagadoTot:e.pagado,falta:e.falta,est:e.est,ult:e.ult};})
+    .sort((a,b)=>b.cobrado-a.cobrado||a.v.localeCompare(b.v,"es"));}
+const comPagoId=(v,m)=>"comision-"+m+"-"+String(v).replace(/[^A-Za-z0-9]/g,"_")+"-"+Date.now().toString(36);
+/* Comisiones de meses anteriores que todavía no se han pagado completas */
 function comPendAnt(v){let tot=0,meses=[];
-  const pct=Number(comTasas[v])||0;if(!pct)return {tot:0,meses};const actual=comMes||hoy().slice(0,7);const por={};
-  for(const [m,l] of Object.entries(comMapa()[v]||{})){if(m>=actual)continue;por[m]=l.reduce((x,a)=>x+(Number(a.montoUSD)||0),0);}
-  for(const [m,c] of Object.entries(por)){if(comPagoDe(v,m))continue;const com=r2(c*pct/100);if(com>0){tot+=com;meses.push(m);}}
+  const pct=Number(comTasas[v])||0;if(!pct)return {tot:0,meses};const actual=comMes||hoy().slice(0,7);
+  for(const m of Object.keys(comMapa()[v]||{})){if(m>=actual)continue;const e=comEstado(v,m);if(e.falta>0.009){tot+=e.falta;meses.push(m);}}
   return {tot:r2(tot),meses:meses.sort()};}
+const comEstTxt=e=>e.est==="pagada"?"Pagada":e.est==="parcial"?"Pago parcial":"Por pagar";
 function abrirComDet(v){const m=comMes;const fv={};for(const f of facturas)fv[f.id]=f;
-  const pct=Number(comTasas[v])||0;
-  const lst=comLista(v,m);
-  const tot=r2(lst.reduce((x,a)=>x+(Number(a.montoUSD)||0),0)),com=r2(tot*pct/100),pg=comPagoDe(v,m),ant=comPendAnt(v);
-  panel(`<div class="ph"><div><div class="eyebrow">Comisiones · ${esc(mesLabel(m))}</div><h2>${esc(v)}</h2><div class="note">${m<COM_DESDE?"Cobros del mes de las notas de este vendedor.":"Solo notas <b>pagadas completas</b> en el mes (con todos sus abonos). Las notas que todavía deben no cuentan."} La comisión es el ${String(pct).replace(".",",")} % de lo cobrado.</div></div><button class="ghost" type="button" onclick="cerrar()" aria-label="Cerrar">✕</button></div>
-    <div class="summary" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:0"><div><span class="eyebrow">Cobrado</span><span class="mid num">${fmt(tot)}</span><span class="note">${new Set(lst.map(a=>a.facturaId)).size} nota${new Set(lst.map(a=>a.facturaId)).size!==1?"s":""} · ${lst.length} abono${lst.length!==1?"s":""}</span></div><div><span class="eyebrow">Comisión</span><span class="mid num">${fmt(com)}</span></div>
-      <div><span class="eyebrow">Estado</span><span class="mid" style="color:${pg?"var(--ok)":"var(--warn,#9a5a00)"}">${pg?"Pagada":"Por pagar"}</span><span class="note">${pg?`${fFecha(pg.fecha)} · ${fmt(pg.monto)}${pg.nota?" · "+esc(pg.nota):""}`:""}</span></div></div>
+  const e=comEstado(v,m),{pct,lst,pg}=e,ant=comPendAnt(v);
+  const pagoDe=a=>pg.find(d=>comFechaItem(a)<=comCorte(d));
+  const nNotas=new Set(lst.map(a=>a.facturaId)).size;
+  panel(`<div class="ph"><div><div class="eyebrow">Comisiones · ${esc(mesLabel(m))}</div><h2>${esc(v)}</h2><div class="note">${m<COM_DESDE?"Cobros del mes de las notas de este vendedor.":"Solo notas <b>pagadas completas</b> en el mes (con todos sus abonos). Las notas que todavía deben no cuentan."} La comisión es el ${String(pct).replace(".",",")} % de lo cobrado. Puedes pagarle varias veces en el mes, con un <b>corte por fecha</b>.</div></div><button class="ghost" type="button" onclick="cerrar()" aria-label="Cerrar">✕</button></div>
+    <div class="summary" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:0"><div><span class="eyebrow">Cobrado</span><span class="mid num">${fmt(e.cobrado)}</span><span class="note">${nNotas} nota${nNotas!==1?"s":""} · ${lst.length} abono${lst.length!==1?"s":""}</span></div><div><span class="eyebrow">Comisión del mes</span><span class="mid num">${fmt(e.com)}</span></div>
+      <div><span class="eyebrow">Pagado</span><span class="mid num" style="color:var(--ok)">${fmt(e.pagado)}</span><span class="note">${pg.length?`${pg.length} pago${pg.length!==1?"s":""} · corte ${fFecha(e.ult)}`:"Sin pagos"}</span></div>
+      <div><span class="eyebrow">Falta por pagar</span><span class="mid num" style="color:${e.falta>0.009?"var(--bad)":"var(--ok)"}">${fmt(e.falta)}</span><span class="note">${comEstTxt(e)}</span></div></div>
     ${ant.tot>0?`<div class="status" style="background:#fff4d6;color:#7a5400">De meses anteriores le debes ${fmt(ant.tot)} (${ant.meses.map(mesLabel).join(", ")}).</div>`:""}
-    ${lst.length?`<div class="tw"><table class="mov"><thead><tr><th>Fecha</th><th>Nota</th><th>Cliente</th><th class="r">Cobrado</th><th class="r">Comisión</th></tr></thead><tbody>${lst.map(a=>{const f=fv[a.facturaId]||{};return `<tr><td>${fFecha(a.fecha)}</td><td class="mono">${esc(f.numero||"—")}${a._pagadaEl?`<div class="sub">pagada ${fFecha(a._pagadaEl)}</div>`:""}</td><td>${esc(f.cliente||a.cliente||"")}</td><td class="r">${fmt(a.montoUSD)}</td><td class="r">${fmt(r2((Number(a.montoUSD)||0)*pct/100))}</td></tr>`;}).join("")}</tbody></table></div>`:`<div class="note">${m<COM_DESDE?"No tiene cobros este mes.":"No tiene notas pagadas completas este mes."}</div>`}
-    <div class="card" style="display:grid;gap:8px">${pg?`<b>Pago de la comisión</b><div class="note">Pagada el ${fFecha(pg.fecha)}: ${fmt(pg.monto)}${pg.nota?" · "+esc(pg.nota):""}</div><div class="toolbar"><span class="spacer"></span><button type="button" id="cdQuitar">Quitar el pago</button></div>`:
-      `<b>Registrar el pago de la comisión</b><div class="grid2"><label class="f">Monto pagado<input id="cdMonto" inputmode="decimal" value="${String(com).replace(".",",")}"></label><label class="f">Fecha<input id="cdFecha" type="date" value="${hoy()}"></label></div><label class="f">Nota (opcional)<input id="cdNota" autocomplete="off" placeholder="Ej: Zelle, efectivo, junto con el sueldo"></label><div class="toolbar"><span class="spacer"></span><button type="button" class="primary" id="cdPagar"${com>0?"":" disabled"}>Marcar como pagada</button></div>`}
+    ${pg.length?`<div class="card" style="display:grid;gap:6px"><b>Pagos de este mes</b>${pg.map((d,i)=>`<div class="ab" style="grid-template-columns:minmax(0,1fr) auto auto;align-items:center"><span style="min-width:0"><div>Corte hasta <b>${fFecha(comCorte(d))}</b>${d.desde?` <span class="sub">(desde el ${fFecha(d.desde)})</span>`:""}</div><div class="sub">Pagado el ${fFecha(d.fecha)}${d.nota?" · "+esc(d.nota):""}${d.comision!=null&&d.corte?` · comisión del corte ${fmt(d.comision)}`:""}</div></span><span class="num" style="font-weight:600">${fmt(d.monto)}</span><button type="button" class="danger" data-cq="${esc(d.id)}">Quitar</button></div>`).join("")}</div>`:""}
+    ${lst.length?`<div class="tw"><table class="mov"><thead><tr><th>Fecha</th><th>Nota</th><th>Cliente</th><th class="r">Cobrado</th><th class="r">Comisión</th><th>Pago</th></tr></thead><tbody>${lst.map(a=>{const f=fv[a.facturaId]||{},d=pagoDe(a);return `<tr><td>${fFecha(a.fecha)}</td><td class="mono">${esc(f.numero||"—")}${a._pagadaEl?`<div class="sub">pagada ${fFecha(a._pagadaEl)}</div>`:""}</td><td>${esc(f.cliente||a.cliente||"")}</td><td class="r">${fmt(a.montoUSD)}</td><td class="r">${fmt(r2((Number(a.montoUSD)||0)*pct/100))}</td><td>${d?`<span style="color:var(--ok)">✓ corte ${fFecha(comCorte(d))}</span>`:'<b style="color:var(--bad)">Pendiente</b>'}</td></tr>`;}).join("")}</tbody></table></div>`:`<div class="note">${m<COM_DESDE?"No tiene cobros este mes.":"No tiene notas pagadas completas este mes."}</div>`}
+    <div class="card" style="display:grid;gap:8px"><b>Registrar un pago de comisión</b>
+      <div class="grid2"><label class="f">Pagar hasta (corte)<input id="cdCorte" type="date" value="${hoy().slice(0,7)===m?hoy():new Date(Date.UTC(+m.slice(0,4),+m.slice(5,7),0)).toISOString().slice(0,10)}"></label><label class="f">Fecha del pago<input id="cdFecha" type="date" value="${hoy()}"></label></div>
+      <div class="status" id="cdCalc"></div>
+      <div class="grid2"><label class="f">Monto pagado<input id="cdMonto" inputmode="decimal"></label><label class="f">Nota (opcional)<input id="cdNota" autocomplete="off" placeholder="Ej: Zelle, efectivo, junto con el sueldo"></label></div>
+      <div class="toolbar"><span class="spacer"></span><button type="button" class="primary" id="cdPagar">Registrar pago</button></div>
       <div id="cdMsg"></div></div>`);
-  $(".panel").style.width="min(760px,100%)";
+  $(".panel").style.width="min(820px,100%)";
   const msg=(t,c)=>{$("#cdMsg").innerHTML=`<div class="${c||"status"}">${t}</div>`;};
-  $("#cdPagar")&&($("#cdPagar").onclick=async()=>{const n=num($("#cdMonto").value);if(!(n>0))return msg("Escribe el monto pagado.","err");
-    const doc={tipo:"pagoComision",vendedor:v,mes:m,monto:r2(n),comision:com,cobrado:tot,pct,fecha:$("#cdFecha").value||hoy(),nota:$("#cdNota").value.trim(),creado:Date.now()};
-    try{await provCol().doc(comPagoId(v,m)).set(doc);comPagos=comPagos.filter(d=>d.id!==comPagoId(v,m)).concat([{id:comPagoId(v,m),...doc}]);abrirComDet(v);renderCom();}
-    catch(e){msg("No se pudo guardar. Intenta de nuevo.","err");}});
-  $("#cdQuitar")&&($("#cdQuitar").onclick=async()=>{try{await provCol().doc(comPagoId(v,m)).delete();comPagos=comPagos.filter(d=>d.id!==comPagoId(v,m));abrirComDet(v);renderCom();}catch(e){msg("No se pudo quitar. Intenta de nuevo.","err");}});}
+  let calc={};
+  const recalc=()=>{const c=$("#cdCorte").value||hoy();const its=lst.filter(a=>(!e.ult||comFechaItem(a)>e.ult)&&comFechaItem(a)<=c);
+    const cob=r2(its.reduce((x,a)=>x+(Number(a.montoUSD)||0),0)),com=r2(cob*pct/100);
+    const hasta=r2(lst.filter(a=>comFechaItem(a)<=c).reduce((x,a)=>x+(Number(a.montoUSD)||0),0)*pct/100),aPagar=r2(Math.max(0,hasta-e.pagado));calc={c,its,cob,com,aPagar};
+    $("#cdCalc").innerHTML=(its.length?`Del <b>${e.ult?fFecha(e.ult)+" (último corte)":"inicio del mes"}</b> al <b>${fFecha(c)}</b>: ${new Set(its.map(a=>a.facturaId)).size} nota(s) nueva(s), cobrado ${fmt(cob)} → comisión ${fmt(com)}`
+      :`No hay notas nuevas ${e.ult?"después del corte del "+fFecha(e.ult):""} hasta el ${fFecha(c)}.`)
+      +`<br>Comisión del mes hasta el ${fFecha(c)}: ${fmt(hasta)} · ya pagado ${fmt(e.pagado)} → <b>a pagar ${fmt(aPagar)}</b>`;
+    $("#cdMonto").value=aPagar>0?String(aPagar).replace(".",","):"";};
+  $("#cdCorte").onchange=recalc;recalc();
+  $("#cdPagar").onclick=async()=>{const n=num($("#cdMonto").value);if(!(n>0))return msg("Escribe el monto pagado.","err");
+    if(e.ult&&calc.c<=e.ult)return msg(`El corte tiene que ser después del último corte (${fFecha(e.ult)}).`,"err");
+    const doc={tipo:"pagoComision",vendedor:v,mes:m,monto:r2(n),comision:calc.com,cobrado:calc.cob,pct,fecha:$("#cdFecha").value||hoy(),corte:calc.c,desde:e.ult||"",nota:$("#cdNota").value.trim(),creado:Date.now()};
+    const id=comPagoId(v,m);
+    try{await provCol().doc(id).set(doc);comPagos=comPagos.filter(d=>d.id!==id).concat([{id,...doc}]);abrirComDet(v);renderCom();}
+    catch(er){msg("No se pudo guardar. Intenta de nuevo.","err");}};
+  document.querySelectorAll("[data-cq]").forEach(b=>b.onclick=async()=>{if(b.dataset.ok!=="1"){b.dataset.ok="1";b.textContent="¿Seguro? Quitar";return;}
+    try{await provCol().doc(b.dataset.cq).delete();comPagos=comPagos.filter(d=>d.id!==b.dataset.cq);abrirComDet(v);renderCom();}catch(er){msg("No se pudo quitar. Intenta de nuevo.","err");}});}
 function renderCom(){
   const card=$("#comCard");if(!card)return;card.hidden=!uid;if(!uid||sec!=="vend")return;
   comMes=comMes||hoy().slice(0,7);$("#cmMes").textContent=mesLabel(comMes);$("#cmSig").disabled=comMes>=hoy().slice(0,7);
@@ -3052,7 +3081,7 @@ function renderCom(){
   if(!rows.length){el.innerHTML='<div class="note">Aún no hay vendedores en las notas cargadas.</div>';return;}
   const tot=rows.reduce((x,r)=>x+r.com,0);
   el.innerHTML=`<div class="com head"><span>Vendedor</span><span class="r">%</span><span class="r c-cb">Cobrado</span><span class="r">Comisión</span><span class="r c-st">Pago</span></div>`+
-    rows.map(r=>`<div class="com" data-v="${esc(r.v)}"><span class="cl lk" data-det role="button" tabindex="0" title="Ver detalle">${esc(r.v)}${(()=>{const a=comPendAnt(r.v);return a.tot>0?`<div class="sub" style="color:var(--bad)">Debe ${priv(a.tot)} de meses anteriores</div>`:"";})()}</span><span class="pc"><input inputmode="decimal" value="${r.pct?String(r.pct).replace(".",","):""}" placeholder="0" aria-label="Porcentaje de ${esc(r.v)}"><span class="sub">%</span></span><span class="r num c-cb">${priv(r.cobrado)}</span><span class="r num" style="font-weight:600" data-c>${priv(r.com)}</span><span class="c-st" style="display:grid">${r.com>0||r.pagado?`<button type="button" class="cpEst ${r.pagado?"si":"no"}" data-det>${r.pagado?"✓ Pagada":"Por pagar"}</button>`:""}</span></div>`).join("")+
+    rows.map(r=>`<div class="com" data-v="${esc(r.v)}"><span class="cl lk" data-det role="button" tabindex="0" title="Ver detalle">${esc(r.v)}${(()=>{const a=comPendAnt(r.v);return a.tot>0?`<div class="sub" style="color:var(--bad)">Debe ${priv(a.tot)} de meses anteriores</div>`:"";})()}</span><span class="pc"><input inputmode="decimal" value="${r.pct?String(r.pct).replace(".",","):""}" placeholder="0" aria-label="Porcentaje de ${esc(r.v)}"><span class="sub">%</span></span><span class="r num c-cb">${priv(r.cobrado)}</span><span class="r num" style="font-weight:600" data-c>${priv(r.com)}</span><span class="c-st" style="display:grid">${r.est?`<button type="button" class="cpEst ${r.est==="pagada"?"si":"no"}" data-det>${r.est==="pagada"?"✓ Pagada":r.est==="parcial"?"Falta "+priv(r.falta):"Por pagar"}</button>`:""}</span></div>`).join("")+
     `<div class="com"><b>Total comisiones</b><span></span><span class="c-cb"></span><span class="r num" style="font-weight:700" id="comTot">${priv(tot)}</span><span class="c-st"></span></div>`;
   el.querySelectorAll("[data-det]").forEach(x=>{const go=()=>abrirComDet(x.closest(".com").dataset.v);x.onclick=go;x.onkeydown=e=>{if(e.key==="Enter")go();};});
   el.querySelectorAll(".com[data-v] input").forEach(inp=>inp.oninput=()=>{const v=inp.closest(".com").dataset.v,n=num(inp.value);comTasas[v]=n>=0?n:0;comDirty=true;$("#comMsg").textContent="Cambios sin guardar";
@@ -3064,13 +3093,14 @@ $("#comGuardar").onclick=async()=>{if(!uid)return;const b=$("#comGuardar");b.dis
   catch(e){$("#comMsg").textContent="No se pudo guardar";}b.disabled=false;};
 /* Historial de comisiones pagadas: todas las veces que se le pagó a cada vendedor */
 /* Cobros (abonos) de un vendedor en un mes: las notas y clientes que forman su comisión */
-function comAbonosDe(v,m){const fv={};for(const f of facturas)fv[f.id]=f;
-  return comLista(v,m).map(a=>{const f=fv[a.facturaId]||{};return {fecha:a.fecha,numero:f.numero||"—",cliente:f.cliente||a.cliente||"",monto:Number(a.montoUSD)||0};});}
+function comAbonosDe(v,m,d){const fv={};for(const f of facturas)fv[f.id]=f;
+  const c=d?comCorte(d):"",ds=d?(d.desde||""):"";
+  return comLista(v,m).filter(a=>!d||!d.corte||(comFechaItem(a)<=c&&comFechaItem(a)>ds)).map(a=>{const f=fv[a.facturaId]||{};return {fecha:a.fecha,numero:f.numero||"—",cliente:f.cliente||a.cliente||"",monto:Number(a.montoUSD)||0};});}
 function comHistHTML(l,v,det){const td="padding:4px 6px",logo=$(".logo")?.src||"",t=r2(l.reduce((x,d)=>x+(Number(d.monto)||0),0));
   return `<div class="hojaDoc"><div class="phead"><div style="display:flex;gap:12px;align-items:center">${logo?`<img src="${logo}" alt="">`:""}<div><div style="font-size:14px;font-weight:700">DISTRIBUIDORA BELIDAI 18, C.A.</div><div>RIF J-50222387-8</div></div></div>
     <div style="text-align:right"><div style="font-size:14px;font-weight:700">COMISIONES PAGADAS</div><div>${v?"Vendedor: <b>"+esc(v)+"</b>":"Todos los vendedores"}</div><div>Al ${fFecha(hoy())}</div></div></div>
     <table style="width:100%;border-collapse:collapse;margin-top:12px;font-size:11px"><thead><tr style="background:#ececec"><th style="text-align:left;${td}">Fecha de pago</th>${v?"":`<th style="text-align:left;${td}">Vendedor</th>`}<th style="text-align:left;${td}">Comisión de</th><th style="text-align:right;${td}">Cobrado</th><th style="text-align:right;${td}">%</th><th style="text-align:right;${td}">Comisión</th><th style="text-align:right;${td}">Pagado</th><th style="text-align:left;${td}">Nota</th></tr></thead><tbody>
-    ${l.map(d=>`<tr style="border-bottom:1px solid #ddd"><td style="${td};white-space:nowrap">${fFecha(d.fecha)}</td>${v?"":`<td style="${td}">${esc(d.vendedor||"")}</td>`}<td style="${td};white-space:nowrap">${esc(mesLabel(d.mes))}</td><td style="text-align:right;${td}">${fmt(d.cobrado||0)}</td><td style="text-align:right;${td}">${String(d.pct??"").replace(".",",")}</td><td style="text-align:right;${td}">${fmt(d.comision||0)}</td><td style="text-align:right;${td};font-weight:700">${fmt(d.monto||0)}</td><td style="${td}">${esc(d.nota||"")}</td></tr>${det?(()=>{const ab=comAbonosDe(d.vendedor,d.mes),p=Number(d.pct)||0,nc=v?7:8;
+    ${l.map(d=>`<tr style="border-bottom:1px solid #ddd"><td style="${td};white-space:nowrap">${fFecha(d.fecha)}</td>${v?"":`<td style="${td}">${esc(d.vendedor||"")}</td>`}<td style="${td};white-space:nowrap">${esc(mesLabel(d.mes))}${d.corte?`<br><span style="color:#666">corte ${fFecha(d.corte)}</span>`:""}</td><td style="text-align:right;${td}">${fmt(d.cobrado||0)}</td><td style="text-align:right;${td}">${String(d.pct??"").replace(".",",")}</td><td style="text-align:right;${td}">${fmt(d.comision||0)}</td><td style="text-align:right;${td};font-weight:700">${fmt(d.monto||0)}</td><td style="${td}">${esc(d.nota||"")}</td></tr>${det?(()=>{const ab=comAbonosDe(d.vendedor,d.mes,d),p=Number(d.pct)||0,nc=v?7:8;
       return `<tr><td colspan="${nc}" style="padding:2px 6px 10px 22px;background:#fafafa">${ab.length?`<table style="width:100%;border-collapse:collapse;font-size:10px"><thead><tr style="color:#555"><th style="text-align:left;padding:2px 4px">Fecha cobro</th><th style="text-align:left;padding:2px 4px">Nota</th><th style="text-align:left;padding:2px 4px">Cliente</th><th style="text-align:right;padding:2px 4px">Cobrado</th><th style="text-align:right;padding:2px 4px">Comisión</th></tr></thead><tbody>${ab.map(a=>`<tr style="border-top:1px dotted #ccc"><td style="padding:2px 4px;white-space:nowrap">${fFecha(a.fecha)}</td><td style="padding:2px 4px">${esc(a.numero)}</td><td style="padding:2px 4px">${esc(a.cliente)}</td><td style="text-align:right;padding:2px 4px">${fmt(a.monto)}</td><td style="text-align:right;padding:2px 4px">${fmt(r2(a.monto*p/100))}</td></tr>`).join("")}</tbody></table>`:`<span style="color:#777">No encontré los cobros de ese mes (pudieron borrarse).</span>`}</td></tr>`;})():""}`).join("")}
     <tr style="border-top:2px solid #333"><td colspan="${v?5:6}" style="${td}"><b>TOTAL PAGADO</b> · ${l.length} pago${l.length!==1?"s":""}</td><td style="text-align:right;${td}"><b>${fmt(t)}</b></td><td></td></tr></tbody></table></div>`;}
 function abrirComHist(){if(!uid)return;let v="",det=false;
@@ -3092,7 +3122,7 @@ function abrirComHist(){if(!uid)return;let v="",det=false;
 $("#comHist").onclick=abrirComHist;
 $("#comPdf").onclick=()=>{const rows=comDatos();guardarArchivo("Comisiones "+mesLabel(comMes),J=>{const s=pdfDoc(J,"COMISIONES DE VENDEDORES",[mesLabel(comMes)]);
   pdfTabla(s,[{t:"VENDEDOR"},{t:"% COMISIÓN",w:26,a:"right"},{t:comMes<COM_DESDE?"COBRADO EN EL MES":"NOTAS PAGADAS",w:38,a:"right"},{t:"COMISIÓN",w:30,a:"right"},{t:"PAGO",w:30}],
-    rows.map(r=>({v:[r.v,String(r.pct).replace(".",",")+" %",fmtP(r.cobrado),fmtP(r.com),r.pagado?"Pagada "+fFecha(r.pagado.fecha):(r.com>0?"Por pagar":"")]})).concat([{v:["Total","",fmtP(rows.reduce((x,r)=>x+r.cobrado,0)),fmtP(rows.reduce((x,r)=>x+r.com,0)),""],b:true}]));
+    rows.map(r=>({v:[r.v,String(r.pct).replace(".",",")+" %",fmtP(r.cobrado),fmtP(r.com),r.est==="pagada"?"Pagada (corte "+fFecha(r.ult)+")":r.est==="parcial"?"Falta "+fmtP(r.falta):(r.com>0?"Por pagar":"")]})).concat([{v:["Total","",fmtP(rows.reduce((x,r)=>x+r.cobrado,0)),fmtP(rows.reduce((x,r)=>x+r.com,0)),""],b:true}]));
   s.d.setFontSize(8.5);s.d.setTextColor(90,90,90);s.d.text(comMes<COM_DESDE?"Calculado sobre los abonos cobrados en el mes.":"Calculado solo sobre las notas pagadas completas en el mes.",s.M,s.y);return s.d.output("blob");},$("#comPdfMsg"));};
 
 /* ---------- Inventario ---------- */
